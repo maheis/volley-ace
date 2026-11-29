@@ -153,6 +153,13 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
                 - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
             - Block
             - Gegnerfehler
+              - Aufschlagfehler
+              - Annahmefehler
+              - Angrifffehler
+              - Netzfehler
+              - Provoziert
+              - Sonstiges
+                - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
             - Sonstiges
               - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
           - Fehler - Auswahl Welcher Fehler gemacht wurde.
@@ -170,6 +177,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
               - Tusch
               - **Untere** Annahme
               - **Obere** Annahme
+              - zu langsam
               - Sonstiges
                 - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
             - Angriff
@@ -184,6 +192,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
               - Absprache
               - **Unteres** Zuspiel
               - **Oberes** Zuspiel
+              - zu langsam
               - Sonstiges
                 - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
             - Netz
@@ -296,6 +305,21 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] spieler / trainer sind die kacheln noch seltsam designt
 - [ ] aufklappbare inapp statistik
 - [ ] angleich export und inapp statistik
+- [ ] punkte als tafel groß machen
+- [x] zu langsam (+ weitere anpassungen im punktewertungbaum)
+- [ ] gebuchte fehler/punkter in der punktewertung nicht highlighten
+- [ ] 1 ist in der mitte hinten bei u15 und nicht außen!
+        1 mitte hinten
+        2 rechts hinten (leicht nach vorne versetzt)
+        3 vorne mitte am netz
+        4 links hinten (leicht nach vorne versetzt)
+- [ ] schnell- bzw. vereinfachtestatistik während dem spiel aufrufen um zu prüfen wer grade probleme hat und ggf. gewechselt werden sollte
+- [ ] spielrotation per D&D
+- [ ] aufstellungsänderungen bei satzwechsel muss auch spieler anbieten, die nicht auf der bank sitzen
+- [ ] beim satz start fragen wer hat aufschlag
+- [ ] auszeit zurücksetzten bei satz ende
+- [ ] einträge im verlauf löschbar machen
+- [ ] nur eine feldseite bei der startaufstellung anzeigen und man soll wählen können rechts/links (genauso wie auf der punkterwerte seite)
 
 ## Linux-Installation
 

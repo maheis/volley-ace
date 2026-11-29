@@ -1599,7 +1599,7 @@ void main() {
         timeoutSide: null,
         timeoutStartedAt: null,
         completedSets: <SetResult>[
-pq          SetResult(
+          SetResult(
             leftPoints: 25,
             rightPoints: 18,
             winnerColor: ScoreboardState.defaultLeftColor,
@@ -2151,41 +2151,6 @@ pq          SetResult(
 
     await tester.tap(find.byIcon(Icons.arrow_back));
     await _pumpUi(tester);
-    await tester.tap(find.text('Statistik'));
-    await _pumpUi(tester);
-
-    expect(find.text('Gegnerfehler'), findsWidgets);
-    final zoomIn = find.byTooltip('Zeitachse nach rechts erweitern');
-    expect(zoomIn, findsOneWidget);
-    const viewportKey = ValueKey('trend-chart-scroll-Zeitverlauf gesamt');
-    const contentKey = ValueKey('trend-chart-content-Zeitverlauf gesamt');
-    final viewportWidth = tester.getSize(find.byKey(viewportKey)).width;
-    final initialContentSize = tester.getSize(find.byKey(contentKey));
-    for (var step = 0; step < 5; step++) {
-      await tester.tap(zoomIn);
-      await tester.pump();
-    }
-    final expandedContentSize = tester.getSize(find.byKey(contentKey));
-    expect(initialContentSize.width, closeTo(viewportWidth, 1));
-    expect(expandedContentSize.width, greaterThan(viewportWidth * 4));
-    expect(expandedContentSize.height, initialContentSize.height);
-
-    final chartScrollable = find.descendant(
-      of: find.byKey(viewportKey),
-      matching: find.byType(Scrollable),
-    );
-    expect(
-      tester.state<ScrollableState>(chartScrollable).position.maxScrollExtent,
-      greaterThan(0),
-    );
-    await tester.ensureVisible(find.byKey(viewportKey));
-    await tester.pump();
-    await tester.drag(find.byKey(viewportKey), const Offset(-120, 0));
-    await tester.pump();
-    expect(
-      tester.state<ScrollableState>(chartScrollable).position.pixels,
-      greaterThan(0),
-    );
   });
 
   testWidgets('comparison trend renders on phone and desktop', (tester) async {

@@ -102,6 +102,40 @@ void main() {
     );
   });
 
+  test('new opponent-error and receive categories remain in the tree', () {
+    final newEvents = [
+      MatchEvent(
+        id: 8,
+        playerId: null,
+        playerName: 'Gegner',
+        playerNumber: 0,
+        kind: 'point',
+        category: 'Gegnerfehler · Annahmefehler',
+        occurredAt: start,
+      ),
+      MatchEvent(
+        id: 9,
+        playerId: 1,
+        playerName: 'Ada',
+        playerNumber: 7,
+        kind: 'error',
+        category: 'Annahme · Zu langsam',
+        occurredAt: start.add(const Duration(minutes: 1)),
+      ),
+    ];
+
+    final pointsTree = categoryStatisticsTree(newEvents, players, kind: 'point');
+    final opponentError = pointsTree.single.children
+        .singleWhere((node) => node.label == 'Gegnerfehler');
+    expect(opponentError.children.single.label, 'Annahmefehler');
+
+    final errorsTree = categoryStatisticsTree(newEvents, players, kind: 'error');
+    final receive = errorsTree.single.children
+        .singleWhere((node) => node.label == 'Annahme');
+    expect(receive.children.map((node) => node.label),
+        contains('Zu langsam'));
+  });
+
   test('custom Sonstiges details remain under their selected parent', () {
     final customEvents = [
       ...events,

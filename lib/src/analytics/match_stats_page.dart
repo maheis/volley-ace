@@ -1402,7 +1402,14 @@ const List<_ScoringCategory> _pointCategorySchema = <_ScoringCategory>[
     _ScoringCategory('Sonstiges', requiresText: true),
   ]),
   _ScoringCategory('Block'),
-  _ScoringCategory('Gegnerfehler'),
+  _ScoringCategory('Gegnerfehler', children: <_ScoringCategory>[
+    _ScoringCategory('Aufschlagfehler'),
+    _ScoringCategory('Annahmefehler'),
+    _ScoringCategory('Angrifffehler'),
+    _ScoringCategory('Netzfehler'),
+    _ScoringCategory('Provoziert'),
+    _ScoringCategory('Sonstiges', requiresText: true),
+  ]),
   _ScoringCategory('Sonstiges', requiresText: true),
 ];
 
@@ -1421,6 +1428,7 @@ const List<_ScoringCategory> _errorCategorySchema = <_ScoringCategory>[
     _ScoringCategory('Tusch'),
     _ScoringCategory('Untere Annahme'),
     _ScoringCategory('Obere Annahme'),
+    _ScoringCategory('Zu langsam'),
     _ScoringCategory('Sonstiges', requiresText: true),
   ]),
   _ScoringCategory('Angriff', children: <_ScoringCategory>[
@@ -1435,6 +1443,7 @@ const List<_ScoringCategory> _errorCategorySchema = <_ScoringCategory>[
     _ScoringCategory('Absprache'),
     _ScoringCategory('Unteres Zuspiel'),
     _ScoringCategory('Oberes Zuspiel'),
+    _ScoringCategory('Zu langsam'),
     _ScoringCategory('Sonstiges', requiresText: true),
   ]),
   _ScoringCategory('Netz', children: <_ScoringCategory>[
@@ -2950,20 +2959,11 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   ) async {
     final path = <String>[..._pendingCategoryPath, selected.label];
     if (_pendingCategoryPath.isEmpty) {
-      if (_pendingEventKind == 'point' &&
-          selected.label == _opponentErrorCategory) {
-        _createEvent(
-          match,
-          playerId: null,
-          category: selected.label,
-          playerName: 'Gegner',
-          playerNumber: 0,
-        );
-        return;
-      }
       setState(() {
         _pendingCategoryPath = path;
-        _activeSection = 'player-selection';
+        _activeSection = selected.children.isEmpty
+            ? 'player-selection'
+            : 'category-selection';
       });
       _scheduleScoringSelectionTimeout(match);
       return;
