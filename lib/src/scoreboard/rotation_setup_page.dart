@@ -11,10 +11,14 @@ class RotationSetupPage extends StatefulWidget {
     super.key,
     required this.database,
     this.initial,
+    this.singleSideCourt = false,
+    this.showOnLeft = true,
   });
 
   final Database database;
   final ScoreboardRotationState? initial;
+  final bool singleSideCourt;
+  final bool showOnLeft;
 
   @override
   State<RotationSetupPage> createState() => _RotationSetupPageState();
@@ -27,6 +31,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
   late RotationTeamState _right;
   late int _servingSide;
   late int _consecutiveServePoints;
+  late bool _showOnLeft;
   bool _showCourt = true;
   final List<Team> _teams = <Team>[];
   final List<TextEditingController> _teamNameControllers =
@@ -49,6 +54,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
     _right = initial?.right ?? const RotationTeamState();
     _servingSide = initial?.servingSide ?? 0;
     _consecutiveServePoints = initial?.consecutiveServePoints ?? 0;
+    _showOnLeft = widget.showOnLeft;
     _teamNameControllers[0].text = _left.name;
     _teamNameControllers[1].text = _right.name;
     _loadTeams();
@@ -407,7 +413,12 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
   }
 
   void _save() {
-    Navigator.of(context).pop(_rotationState);
+    Navigator.of(context).pop(
+      RotationSetupResult(
+        rotation: _rotationState,
+        showOnLeft: _showOnLeft,
+      ),
+    );
   }
 
   void _cancel() {
@@ -523,7 +534,29 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
       children: [
-        _buildFullCourt(count),
+        if (widget.singleSideCourt) ...[
+          _buildSingleSideCourt(count),
+          const SizedBox(height: 8),
+          SegmentedButton<bool>(
+            key: const ValueKey('rotation-single-side-selector'),
+            segments: const [
+              ButtonSegment<bool>(
+                value: true,
+                label: Text('Links'),
+                icon: Icon(Icons.keyboard_double_arrow_left),
+              ),
+              ButtonSegment<bool>(
+                value: false,
+                label: Text('Rechts'),
+                icon: Icon(Icons.keyboard_double_arrow_right),
+              ),
+            ],
+            selected: {_showOnLeft},
+            onSelectionChanged: (selection) =>
+                setState(() => _showOnLeft = selection.single),
+          ),
+        ] else
+          _buildFullCourt(count),
         const SizedBox(height: 12),
         SegmentedButton<int>(
           segments: <ButtonSegment<int>>[
@@ -544,7 +577,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Aufschlagteam',
+          'Wer hat Aufschlag?',
           style: Theme.of(context).textTheme.labelLarge,
           textAlign: TextAlign.center,
         ),
@@ -805,6 +838,66 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
     );
   }
 
+  Widget _buildSingleSideCourt(int count) {
+    final layout = _courtLayout();
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Spielfeld · ${activeCount(0, count)}/$count',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Eigenes Team manuell rotieren',
+              onPressed: () => _rotate(0),
+              icon: const Icon(Icons.rotate_left),
+            ),
+          ],
+        ),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                key: const ValueKey('rotation-court'),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD89B5B),
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: DragTarget<RotationPlayer>(
+                  key: _courtKey,
+                  onAcceptWithDetails: (details) =>
+                      _dropPlayerOnCourt(details.data, details.offset),
+                  builder: (context, candidates, rejected) => CustomPaint(
+                    painter: _SingleSideCourtPainter(netOnLeft: !_showOnLeft),
+                    child: Stack(
+                      children: [
+                        for (final slot in layout)
+                          _courtPosition(
+                            side: 0,
+                            position: slot.position,
+                            coordinates: rotationCourtScreenPosition(
+                              slot,
+                              showOnLeft: _showOnLeft,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   List<RotationCourtPosition> _courtLayout() => rotationCourtPositions(_league);
 
   int activeCount(int side, int count) =>
@@ -829,8 +922,8 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
     for (final slot in slots) {
       final coordinates = rotationCourtScreenPosition(
         slot,
-        showOnLeft: side == 0,
-        fullCourt: true,
+        showOnLeft: _singleSideMode ? _showOnLeft : side == 0,
+        fullCourt: !_singleSideMode,
         courtWidth: renderObject.size.width,
       );
       final x = renderObject.size.width * coordinates.x;
@@ -844,6 +937,8 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
     }
     _assignPlayer(side, nearestPosition, player);
   }
+
+  bool get _singleSideMode => widget.singleSideCourt;
 
   Widget _courtPosition({
     required int side,
@@ -988,6 +1083,43 @@ class _CourtPlayerSelection {
   final RotationPlayer? player;
   final RotationPlayer? editPlayer;
   final bool sendToBank;
+}
+
+class RotationSetupResult {
+  const RotationSetupResult({
+    required this.rotation,
+    required this.showOnLeft,
+  });
+
+  final ScoreboardRotationState rotation;
+  final bool showOnLeft;
+}
+
+class _SingleSideCourtPainter extends CustomPainter {
+  const _SingleSideCourtPainter({required this.netOnLeft});
+
+  final bool netOnLeft;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawRect(
+        Rect.fromLTWH(1, 1, size.width - 2, size.height - 2), paint);
+    final attackX = netOnLeft ? size.width / 3 : size.width * 2 / 3;
+    canvas.drawLine(Offset(attackX, 0), Offset(attackX, size.height), paint);
+    final netPaint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 4;
+    final netX = netOnLeft ? 0.0 : size.width;
+    canvas.drawLine(Offset(netX, 0), Offset(netX, size.height), netPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SingleSideCourtPainter oldDelegate) =>
+      oldDelegate.netOnLeft != netOnLeft;
 }
 
 class _VolleyballCourtPainter extends CustomPainter {

@@ -124,16 +124,17 @@ void main() {
       ),
     ];
 
-    final pointsTree = categoryStatisticsTree(newEvents, players, kind: 'point');
+    final pointsTree =
+        categoryStatisticsTree(newEvents, players, kind: 'point');
     final opponentError = pointsTree.single.children
         .singleWhere((node) => node.label == 'Gegnerfehler');
     expect(opponentError.children.single.label, 'Annahmefehler');
 
-    final errorsTree = categoryStatisticsTree(newEvents, players, kind: 'error');
+    final errorsTree =
+        categoryStatisticsTree(newEvents, players, kind: 'error');
     final receive = errorsTree.single.children
         .singleWhere((node) => node.label == 'Annahme');
-    expect(receive.children.map((node) => node.label),
-        contains('Zu langsam'));
+    expect(receive.children.map((node) => node.label), contains('Zu langsam'));
   });
 
   test('custom Sonstiges details remain under their selected parent', () {

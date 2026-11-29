@@ -444,6 +444,62 @@ void main() {
     expect(find.text('Bank Blau · 0'), findsOneWidget);
   });
 
+  testWidgets('match lineup setup shows one side and returns its orientation', (
+    WidgetTester tester,
+  ) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('single-side-setup.db');
+    const initial = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(
+        players: [
+          RotationPlayer(id: 'one', name: 'Ada'),
+          RotationPlayer(id: 'two', name: 'Berta'),
+          RotationPlayer(id: 'three', name: 'Mara'),
+        ],
+        positions: ['one', 'two', 'three'],
+      ),
+      right: RotationTeamState(),
+      servingSide: 0,
+    );
+    RotationSetupResult? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await Navigator.of(context).push<RotationSetupResult>(
+                  MaterialPageRoute(
+                    builder: (_) => RotationSetupPage(
+                      database: database,
+                      initial: initial,
+                      singleSideCourt: true,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await _pumpUi(tester);
+
+    expect(find.byKey(const ValueKey('rotation-single-side-selector')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('rotation-position-0-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rotation-position-1-0')), findsNothing);
+    await tester.tap(find.text('Rechts'));
+    await tester.tap(find.byKey(const ValueKey('save-rotation-setup')));
+    await _pumpUi(tester);
+
+    expect(result?.showOnLeft, isFalse);
+    expect(result?.rotation.left.positions, ['one', 'two', 'three']);
+  });
+
   testWidgets('tap a court position to select or bench a player', (
     WidgetTester tester,
   ) async {
@@ -1872,11 +1928,11 @@ void main() {
       find.byKey(const ValueKey('select-category-Aufschlag')),
     );
     await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-player-1')));
-    await _pumpUi(tester);
     await tester.tap(
       find.byKey(const ValueKey('select-category-Aufschlag-Ass')),
     );
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-player-1')));
     await _pumpUi(tester);
 
     await tester.tap(find.byKey(const ValueKey('add-timeline-note')));
@@ -1923,9 +1979,9 @@ void main() {
     await _pumpUi(tester);
     expect(
       find.byKey(const ValueKey('category-booking-count-Aufschlag')),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('Schon 1-mal gebucht'), findsOneWidget);
+    expect(find.text('Schon 1-mal gebucht'), findsNothing);
     await tester.tap(find.byIcon(Icons.arrow_back).last);
     await _pumpUi(tester);
 
@@ -1940,8 +1996,19 @@ void main() {
       find.byKey(const ValueKey('select-category-Annahme')),
     );
     await _pumpUi(tester);
+    await tester.tap(
+      find.byKey(const ValueKey('select-category-Annahme-Zugeschaut')),
+    );
+    await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('select-player-1')));
-    await tester.pump(const Duration(seconds: 7));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('quick-match-stats-button')));
+    await _pumpUi(tester);
+    expect(find.text('Schnellstatistik · aktueller Satz'), findsOneWidget);
+    expect(find.text('Ada Neu'), findsNWidgets(2));
+    expect(find.text('1 P · 1 F'), findsOneWidget);
+    expect(find.text('Häufigster Fehler: Annahme'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await _pumpUi(tester);
 
     await tester.tap(find.byKey(const ValueKey('record-error-button')));
@@ -1950,13 +2017,13 @@ void main() {
       find.byKey(const ValueKey('select-category-Annahme')),
     );
     await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
-    await _pumpUi(tester);
     await tester.tap(
       find.byKey(
         const ValueKey('select-category-Annahme-Absprache'),
       ),
     );
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
     await _pumpUi(tester);
 
     await tester.tap(find.byKey(const ValueKey('record-point-button')));
@@ -1991,13 +2058,13 @@ void main() {
     await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('select-category-Aufschlag')));
     await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
-    await _pumpUi(tester);
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
     await _pumpUi(tester);
     await tester.tap(
       find.byKey(const ValueKey('select-category-Aufschlag-Sonstiges')),
     );
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
     await _pumpUi(tester);
     expect(find.text('Sonstiges beschreiben'), findsOneWidget);
     await tester.enterText(
@@ -2009,8 +2076,6 @@ void main() {
     await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('select-category-Zuspiel')));
     await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
-    await _pumpUi(tester);
     expect(find.byKey(const ValueKey('select-category-Zuspiel-Absprache')),
         findsOneWidget);
     expect(
@@ -2020,6 +2085,8 @@ void main() {
         findsOneWidget);
     await tester.tap(
         find.byKey(const ValueKey('select-category-Zuspiel-Oberes Zuspiel')));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
     await _pumpUi(tester);
 
     final finishSet = find.byKey(const ValueKey('finish-set-button'));
@@ -2034,7 +2101,7 @@ void main() {
       find.text('Mannschaft  •  Zuspiel · Oberes Zuspiel'),
       findsOneWidget,
     );
-    expect(find.text('Ada Neu  •  Annahme'), findsOneWidget);
+    expect(find.text('Ada Neu  •  Annahme · Zugeschaut'), findsOneWidget);
     expect(find.text('1 abgeschlossene Sätze'), findsOneWidget);
     expect(find.text('Satzende'), findsOneWidget);
     final editPoint = find.byKey(const ValueKey('edit-match-event-2'));
@@ -2075,7 +2142,7 @@ void main() {
     final historyFilter = find.byKey(const ValueKey('history-filter'));
     await tester.enterText(historyFilter, 'ada neu');
     await _pumpUi(tester);
-    expect(find.text('Ada Neu  •  Annahme'), findsOneWidget);
+    expect(find.text('Ada Neu  •  Annahme · Zugeschaut'), findsOneWidget);
     expect(find.text('Notiz  •  Satzbeginn'), findsNothing);
 
     await tester.enterText(historyFilter, 'notizen');
@@ -2087,6 +2154,160 @@ void main() {
     expect(tester.widget<TextField>(historyFilter).controller?.text, '');
     expect(
         find.text('Mannschaft  •  Letzte Buchung angepasst'), findsOneWidget);
+
+    final deleteNote = find.byKey(const ValueKey('delete-match-event-3'));
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
+    await _pumpUi(tester);
+    await tester.ensureVisible(deleteNote);
+    await tester.tap(deleteNote);
+    await _pumpUi(tester);
+    expect(find.text('Verlaufseintrag löschen?'), findsOneWidget);
+    await tester.tap(find.text('Löschen').last);
+    await _pumpUi(tester);
+    expect(find.text('Notiz  •  Satzbeginn'), findsNothing);
+  });
+
+  testWidgets('first scoring action asks who serves without rotation setup', (
+    WidgetTester tester,
+  ) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('first-serve-prompt.db');
+    await tester.pumpWidget(
+      MaterialApp(home: MatchStatsPage(database: database)),
+    );
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('new-game-button')));
+    await _pumpUi(tester);
+    await tester.enterText(
+      find.byKey(const ValueKey('match-opponent-input')),
+      'Team Blau',
+    );
+    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await _pumpUi(tester);
+    await tester.tap(find.text('Punktewertung'));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('record-point-button')));
+    await _pumpUi(tester);
+
+    expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('starting-serve-opponent')));
+    await _pumpUi(tester);
+    expect(find.text('Punktart auswählen'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('match-history-appbar-button')));
+    await _pumpUi(tester);
+    expect(find.text('Aufschlagteam'), findsOneWidget);
+  });
+
+  test('next-set lineup is required until a new setup event is saved', () {
+    const rotation = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(positions: ['match-1', 'match-2', 'match-3']),
+      right: RotationTeamState(),
+      servingSide: 0,
+    );
+    final start = DateTime(2026, 9, 1, 12);
+    final baseEvent = MatchEvent(
+      id: 1,
+      playerId: null,
+      playerName: 'Aufstellung',
+      playerNumber: 0,
+      kind: 'lineup',
+      category: 'Startaufstellung',
+      occurredAt: start,
+      rotationState: rotation,
+    );
+    final match = MatchGame(
+      id: 1,
+      createdAt: start,
+      location: '',
+      opponentTeam: '',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      rotationSetup: rotation,
+      players: const [],
+      events: [
+        baseEvent,
+        MatchEvent(
+          id: 2,
+          playerId: null,
+          playerName: 'Mannschaft',
+          playerNumber: 0,
+          kind: 'point',
+          category: 'Block',
+          occurredAt: start.add(const Duration(minutes: 1)),
+        ),
+        MatchEvent(
+          id: 3,
+          playerId: null,
+          playerName: 'Satzende',
+          playerNumber: 0,
+          kind: 'manual_set_end',
+          category: 'Manuell',
+          occurredAt: start.add(const Duration(minutes: 2)),
+        ),
+      ],
+    );
+
+    expect(matchNeedsNextSetLineup(match), isTrue);
+    expect(
+      matchNeedsNextSetLineup(
+        match.copyWith(
+          events: [
+            ...match.events,
+            MatchEvent(
+              id: 4,
+              playerId: null,
+              playerName: 'Aufstellung',
+              playerNumber: 0,
+              kind: 'lineup',
+              category: 'Startaufstellung',
+              occurredAt: start.add(const Duration(minutes: 3)),
+              rotationState: rotation,
+            ),
+          ],
+        ),
+      ),
+      isFalse,
+    );
+  });
+
+  test('next-set lineup includes the full match roster', () {
+    const rotation = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(
+        players: [RotationPlayer(id: 'match-1', name: 'Ada', number: 7)],
+        positions: ['match-1', null, null],
+      ),
+      right: RotationTeamState(),
+      servingSide: 0,
+    );
+    final match = MatchGame(
+      id: 1,
+      createdAt: DateTime(2026),
+      location: '',
+      opponentTeam: '',
+      matchDateTime: DateTime(2026),
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [
+        MatchPlayer(id: 1, name: 'Ada', number: 7),
+        MatchPlayer(id: 2, name: 'Dani', number: 10),
+      ],
+      events: const [],
+    );
+
+    final updated = rotationWithMatchRoster(
+      rotation,
+      match,
+      displayPlayerName: (player) => player.name,
+    );
+
+    expect(updated.left.positions, ['match-1', null, null]);
+    expect(updated.left.players.map((player) => player.name), ['Ada', 'Dani']);
+    expect(updated.left.players.last.number, 10);
   });
 
   testWidgets('statistics export button is named Export', (
@@ -2201,10 +2422,12 @@ void main() {
         'Fehler': const Color(0xFFe57373),
         'Gegnerfehler': const Color(0xFF64B5F6),
       }.entries) {
-        final legend = find.ancestor(
-          of: find.text(entry.key),
-          matching: find.byType(Row),
-        ).first;
+        final legend = find
+            .ancestor(
+              of: find.text(entry.key),
+              matching: find.byType(Row),
+            )
+            .first;
         final swatch = tester.widget<Container>(find.descendant(
           of: legend,
           matching: find.byType(Container),
@@ -2454,6 +2677,98 @@ void main() {
     expect(lastTen, hasLength(10));
     expect(lastTen.first, 'Text 11');
     expect(lastTen.last, 'Text 2');
+  });
+
+  test('match timeout counts reset for a new set', () {
+    MatchEvent timeout(int id, String side) => MatchEvent(
+          id: id,
+          playerId: null,
+          playerName: side,
+          playerNumber: 0,
+          kind: 'timeout',
+          category: side,
+          occurredAt: DateTime(2026, 9, 1, 12, id),
+        );
+    final match = MatchGame(
+      id: 1,
+      createdAt: DateTime(2026, 9, 1),
+      location: '',
+      opponentTeam: '',
+      matchDateTime: DateTime(2026, 9, 1),
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [],
+      events: [
+        timeout(1, 'Team'),
+        timeout(2, 'Gegner'),
+        MatchEvent(
+          id: 3,
+          playerId: null,
+          playerName: 'Satzende',
+          playerNumber: 0,
+          kind: 'manual_set_end',
+          category: 'Manuell',
+          occurredAt: DateTime(2026, 9, 1, 12, 3),
+        ),
+        timeout(4, 'Team'),
+      ],
+    );
+
+    expect(currentSetTimeoutCounts(match), (team: 1, opponent: 0));
+  });
+
+  test('quick player statistics show only the current set', () {
+    final match = MatchGame(
+      id: 1,
+      createdAt: DateTime(2026, 9, 1),
+      location: '',
+      opponentTeam: '',
+      matchDateTime: DateTime(2026, 9, 1),
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [
+        MatchPlayer(id: 1, name: 'Ada', number: 7),
+        MatchPlayer(id: 2, name: 'Berta', number: 4),
+      ],
+      events: [
+        MatchEvent(
+          id: 1,
+          playerId: 1,
+          playerName: 'Ada',
+          playerNumber: 7,
+          kind: 'error',
+          category: 'Annahme · Tusch',
+          occurredAt: DateTime(2026, 9, 1, 12, 1),
+        ),
+        MatchEvent(
+          id: 2,
+          playerId: null,
+          playerName: 'Satzende',
+          playerNumber: 0,
+          kind: 'manual_set_end',
+          category: 'Manuell',
+          occurredAt: DateTime(2026, 9, 1, 12, 2),
+        ),
+        MatchEvent(
+          id: 3,
+          playerId: 2,
+          playerName: 'Berta',
+          playerNumber: 4,
+          kind: 'error',
+          category: 'Aufschlag · Netz',
+          occurredAt: DateTime(2026, 9, 1, 12, 3),
+        ),
+      ],
+    );
+
+    final stats = quickMatchPlayerStats(match);
+
+    expect(stats.first.player.name, 'Berta');
+    expect(stats.first.errors, 1);
+    expect(stats.first.mostCommonError, 'Aufschlag');
+    expect(stats.last.player.name, 'Ada');
+    expect(stats.last.errors, 0);
+    expect(stats.last.mostCommonError, isNull);
   });
 
   test('Match stores selected team players with match-specific numbers', () {
@@ -3358,6 +3673,54 @@ void main() {
     );
     expect(positionTwoAfter.dx, lessThan(courtRect.left + courtRect.width / 3));
     expect(find.byKey(const ValueKey('match-rotation-court')), findsOneWidget);
+  });
+
+  testWidgets('match rotation view supports drag and drop position swaps', (
+    WidgetTester tester,
+  ) async {
+    const rotation = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(
+        players: [
+          RotationPlayer(id: 'one', name: 'Ada', number: 7),
+          RotationPlayer(id: 'two', name: 'Berta', number: 4),
+          RotationPlayer(id: 'three', name: 'Mara', number: 5),
+        ],
+        positions: ['one', 'two', 'three'],
+      ),
+      right: RotationTeamState(),
+      servingSide: 0,
+    );
+    (int, int)? swappedPositions;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 600,
+              child: MatchRotationView(
+                rotation: rotation,
+                teamName: 'SV Beispiel',
+                onPositionSwap: (first, second) {
+                  swappedPositions = (first, second);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.drag(
+      find.byKey(const ValueKey('drag-rotation-position-0')),
+      tester.getCenter(find.byKey(const ValueKey('drop-rotation-position-2'))) -
+          tester.getCenter(
+              find.byKey(const ValueKey('drag-rotation-position-0'))),
+    );
+    await tester.pumpAndSettle();
+
+    expect(swappedPositions, (0, 2));
   });
 
   test('selected matches combine player and event totals', () {
