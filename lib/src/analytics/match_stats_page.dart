@@ -3161,8 +3161,27 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                                 : Text(
                                     'Häufigster Fehler: ${entry.mostCommonError}',
                                   ),
-                            trailing: Text(
-                              '${entry.points} P · ${entry.errors} F',
+                            trailing: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: '${entry.points} P',
+                                    style: const TextStyle(
+                                      color: AppPalette.green,
+                                    ),
+                                  ),
+                                  const TextSpan(text: ' - '),
+                                  TextSpan(
+                                    text: '${entry.errors} F',
+                                    style: const TextStyle(
+                                      color: AppPalette.red,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              key: ValueKey(
+                                'quick-match-stats-count-${entry.player.id}',
+                              ),
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                           );

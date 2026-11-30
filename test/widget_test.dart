@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:sembast/sembast_memory.dart';
 
 import 'package:volleyace/src/analytics/match_stats_page.dart';
+import 'package:volleyace/src/theme/app_palette.dart';
 import 'package:volleyace/src/backup/app_backup_service.dart';
 import 'package:volleyace/src/scoreboard/scoreboard_page.dart';
 import 'package:volleyace/src/scoreboard/scoreboard_state.dart';
@@ -2032,7 +2033,13 @@ void main() {
     await _pumpUi(tester);
     expect(find.text('Schnellstatistik · aktueller Satz'), findsOneWidget);
     expect(find.text('Ada Neu'), findsNWidgets(2));
-    expect(find.text('1 P · 1 F'), findsOneWidget);
+    expect(find.text('1 P - 1 F'), findsOneWidget);
+    final quickStatsText = tester.widget<Text>(
+      find.byKey(const ValueKey('quick-match-stats-count-1')),
+    );
+    final quickStatsSpans = (quickStatsText.textSpan! as TextSpan).children!;
+    expect(quickStatsSpans[0].style?.color, AppPalette.green);
+    expect(quickStatsSpans[2].style?.color, AppPalette.red);
     expect(find.text('Häufigster Fehler: Annahme'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await _pumpUi(tester);
