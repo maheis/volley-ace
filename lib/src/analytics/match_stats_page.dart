@@ -2153,6 +2153,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   final Set<int> _selectedMatchIds = <int>{};
   String _matchFilter = '';
   bool _isLoaded = false;
+  bool _largeScoreVisible = false;
   int _nextMatchId = 1;
 
   final TextEditingController _playerNameController = TextEditingController();
@@ -4572,7 +4573,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     final opponentTimeouts = timeoutCounts.opponent;
     final timeoutsAvailable = teamTimeouts < 2 || opponentTimeouts < 2;
     final scoreSets = matchScoringDisplaySets(sets);
-    return Scaffold(
+    final scoringBody = Scaffold(
       appBar: AppBar(
         title: const Text('Punktewertung'),
         leading: IconButton(
@@ -4780,7 +4781,22 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                 children: [
                   Expanded(child: _SetsTile(sets: scoreSets)),
                   const SizedBox(width: 12),
-                  Expanded(child: _PointsTile(sets: scoreSets)),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final landscape = MediaQuery.orientationOf(context) ==
+                            Orientation.landscape;
+                        return _PointsTile(
+                          sets: scoreSets,
+                          onTap: landscape
+                              ? () => setState(
+                                    () => _largeScoreVisible = true,
+                                  )
+                              : null,
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 20),
@@ -4793,6 +4809,86 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
         ),
       ),
     );
+
+    if (_largeScoreVisible) {
+      final finishedSets = scoreSets.where((set) => set.isFinished).toList();
+      final setsWonByUs =
+          finishedSets.where((set) => set.us > set.opponent).length;
+      final setsWonByOpponent =
+          finishedSets.where((set) => set.opponent > set.us).length;
+      final currentSet = scoreSets.last;
+      return Stack(
+        children: [
+          scoringBody,
+          Positioned.fill(
+            child: GestureDetector(
+              key: const ValueKey('large-score-overlay'),
+              onTap: () => setState(() => _largeScoreVisible = false),
+              behavior: HitTestBehavior.opaque,
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                child: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 32,
+                      vertical: 16,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: Text(
+                                '${currentSet.us}',
+                                key: const ValueKey('large-score-left'),
+                                style: const TextStyle(
+                                  fontSize: 300,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        FittedBox(
+                          fit: BoxFit.contain,
+                          child: Text(
+                            '$setsWonByUs : $setsWonByOpponent',
+                            key: const ValueKey('large-set-score'),
+                            style: const TextStyle(
+                              fontSize: 72,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.contain,
+                              child: Text(
+                                '${currentSet.opponent}',
+                                key: const ValueKey('large-score-right'),
+                                style: const TextStyle(
+                                  fontSize: 300,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return scoringBody;
   }
 
   void _openMatchReport(
@@ -7428,16 +7524,24 @@ class _SetsTile extends StatelessWidget {
 }
 
 class _PointsTile extends StatelessWidget {
-  const _PointsTile({required this.sets});
+  const _PointsTile({required this.sets, this.onTap});
 
   final List<_SetScore> sets;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final currentSet = sets.last;
-    return _ValueTile(
+    final tile = _ValueTile(
       title: currentSet.isFinished ? 'Letzter Satz' : 'Punktestand',
       value: '${currentSet.us} : ${currentSet.opponent}',
+    );
+    if (onTap == null) return tile;
+    return InkWell(
+      key: const ValueKey('open-large-score'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: tile,
     );
   }
 }

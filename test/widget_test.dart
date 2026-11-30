@@ -2463,6 +2463,70 @@ void main() {
     expect(updated.left.players.last.number, 10);
   });
 
+  testWidgets('large score overlay opens in landscape and closes on tap', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final database = await databaseFactoryMemory.openDatabase('large-score.db');
+    addTearDown(database.close);
+    final start = DateTime(2026, 11, 30, 18);
+    await tester.runAsync(() => MatchStatsRepository(database).save(
+          MatchStatsState(matches: [
+            MatchGame(
+              id: 77,
+              createdAt: start,
+              location: 'Halle',
+              opponentTeam: 'Team Rot',
+              matchDateTime: start,
+              matchTag: '',
+              matchType: 'Liga',
+              players: const [],
+              events: [
+                MatchEvent(
+                  id: 1,
+                  playerId: null,
+                  playerName: 'Mannschaft',
+                  playerNumber: 0,
+                  kind: 'point',
+                  category: 'Block',
+                  occurredAt: start,
+                ),
+                MatchEvent(
+                  id: 2,
+                  playerId: null,
+                  playerName: 'Gegner',
+                  playerNumber: 0,
+                  kind: 'error',
+                  category: 'Aufschlag',
+                  occurredAt: start.add(const Duration(minutes: 1)),
+                ),
+              ],
+            ),
+          ]),
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+        database: database,
+        initialMatchId: 77,
+        initialSection: 'scoring',
+      ),
+    ));
+    await _pumpUi(tester);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('open-large-score')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('open-large-score')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('large-score-overlay')), findsOneWidget);
+    expect(find.byKey(const ValueKey('large-score-left')), findsOneWidget);
+    expect(find.byKey(const ValueKey('large-score-right')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('large-score-overlay')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('large-score-overlay')), findsNothing);
+  });
+
   testWidgets('statistics export button is named Export', (
     WidgetTester tester,
   ) async {

@@ -276,11 +276,11 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [ ] Diagramm mit Differenzpunkten?
 - [ ] Punktetafel mit Trainingsübungen (Spiel) Verknüpfen (Teams/Spielerstatistik über Rotation möglich)
 - [ ] Spieler/Trainer Statistik muss über alle Mannschaften hinweg möglich sein und angezeigt werden.
-- [ ] satzende soll automatisch erkannt werden?!
+- [x] satzende soll automatisch erkannt werden?!
 - [ ] html export
 - [ ] aufklappbare inapp statistik
 - [ ] angleich export und inapp statistik
-- [ ] punkte als tafel groß machen
+- [x] Punkte als Punktetafel im Querformat groß machen; erneuter Tip schließt die Anzeige wieder.
 - [x] Aufstellung zum Zeitpunkt des Eintrags für jeden Verlaufseintrag aufrufbar
 - [x] Satzstart und Satzende im Verlauf aufnehmen
 
