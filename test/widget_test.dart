@@ -2463,10 +2463,10 @@ void main() {
     expect(updated.left.players.last.number, 10);
   });
 
-  testWidgets('large score overlay opens in landscape and closes on tap', (
+  testWidgets(
+      'large score overlay opens in portrait and landscape and closes on tap', (
     WidgetTester tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(900, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final database = await databaseFactoryMemory.openDatabase('large-score.db');
     addTearDown(database.close);
@@ -2514,17 +2514,22 @@ void main() {
     ));
     await _pumpUi(tester);
 
-    await tester.ensureVisible(find.byKey(const ValueKey('open-large-score')));
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('open-large-score')));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('large-score-overlay')), findsOneWidget);
-    expect(find.byKey(const ValueKey('large-score-left')), findsOneWidget);
-    expect(find.byKey(const ValueKey('large-score-right')), findsOneWidget);
+    for (final size in [const Size(600, 1200), const Size(1200, 600)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pump();
+      await tester
+          .ensureVisible(find.byKey(const ValueKey('open-large-score')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('open-large-score')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('large-score-overlay')), findsOneWidget);
+      expect(find.byKey(const ValueKey('large-score-left')), findsOneWidget);
+      expect(find.byKey(const ValueKey('large-score-right')), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('large-score-overlay')));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('large-score-overlay')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('large-score-overlay')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('large-score-overlay')), findsNothing);
+    }
   });
 
   testWidgets('statistics export button is named Export', (

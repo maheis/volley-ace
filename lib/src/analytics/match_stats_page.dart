@@ -4782,19 +4782,11 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                   Expanded(child: _SetsTile(sets: scoreSets)),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final landscape = MediaQuery.orientationOf(context) ==
-                            Orientation.landscape;
-                        return _PointsTile(
-                          sets: scoreSets,
-                          onTap: landscape
-                              ? () => setState(
-                                    () => _largeScoreVisible = true,
-                                  )
-                              : null,
-                        );
-                      },
+                    child: _PointsTile(
+                      sets: scoreSets,
+                      onTap: () => setState(
+                        () => _largeScoreVisible = true,
+                      ),
                     ),
                   ),
                 ],
@@ -4828,56 +4820,61 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
               child: Material(
                 color: Theme.of(context).colorScheme.surface,
                 child: SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 16,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: FittedBox(
-                              fit: BoxFit.contain,
-                              child: Text(
-                                '${currentSet.us}',
-                                key: const ValueKey('large-score-left'),
-                                style: const TextStyle(
-                                  fontSize: 300,
-                                  fontWeight: FontWeight.bold,
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 32,
+                          vertical: 16,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.contain,
+                                  child: Text(
+                                    '${currentSet.us}',
+                                    key: const ValueKey('large-score-left'),
+                                    style: const TextStyle(
+                                      fontSize: 300,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                        FittedBox(
-                          fit: BoxFit.contain,
-                          child: Text(
-                            '$setsWonByUs : $setsWonByOpponent',
-                            key: const ValueKey('large-set-score'),
-                            style: const TextStyle(
-                              fontSize: 72,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.grey,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Center(
-                            child: FittedBox(
+                            FittedBox(
                               fit: BoxFit.contain,
                               child: Text(
-                                '${currentSet.opponent}',
-                                key: const ValueKey('large-score-right'),
+                                '$setsWonByUs : $setsWonByOpponent',
+                                key: const ValueKey('large-set-score'),
                                 style: const TextStyle(
-                                  fontSize: 300,
+                                  fontSize: 72,
                                   fontWeight: FontWeight.bold,
+                                  color: Colors.grey,
                                 ),
                               ),
                             ),
-                          ),
+                            Expanded(
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.contain,
+                                  child: Text(
+                                    '${currentSet.opponent}',
+                                    key: const ValueKey('large-score-right'),
+                                    style: const TextStyle(
+                                      fontSize: 300,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

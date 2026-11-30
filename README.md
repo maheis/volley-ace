@@ -25,6 +25,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [ ] Cloud Sync
 - [ ] Anmeldung / Einladung
 - [ ] Teams inkl. Berechtigungen
+  - [ ] Einladung in ein Team
   - [ ] Mitglieder
   - [ ] Trainer
 - [ ] Sprachsteuerung (insbesondere für die Punktetafel)
@@ -280,9 +281,10 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [ ] html export
 - [ ] aufklappbare inapp statistik
 - [ ] angleich export und inapp statistik
-- [x] Punkte als Punktetafel im Querformat groß machen; erneuter Tip schließt die Anzeige wieder.
+- [x] Punkte als Punktetafel groß machen; Hochformat öffnet eine querformatige Darstellung, erneuter Tip schließt sie wieder.
 - [x] Aufstellung zum Zeitpunkt des Eintrags für jeden Verlaufseintrag aufrufbar
 - [x] Satzstart und Satzende im Verlauf aufnehmen
+- [ ]
 
 ## Linux-Installation
 
