@@ -93,6 +93,55 @@ class _PlayersPageState extends State<PlayersPage> {
 
   void _openPerson(LocalPerson person) => setState(() => _setPerson(person));
 
+  bool get _hasUnsavedChanges {
+    final person = _person;
+    if (person == null) return false;
+    final name = _name.text.trim();
+    final displayNameText = _displayName.text.trim();
+    final displayName = displayNameText.isEmpty || displayNameText == name
+        ? null
+        : displayNameText;
+    final originalDisplayName = person.displayName?.trim().isNotEmpty == true &&
+            person.displayName!.trim() != person.name.trim()
+        ? person.displayName!.trim()
+        : null;
+    return name != person.name.trim() ||
+        displayName != originalDisplayName ||
+        _birthDate != person.birthDate ||
+        (person.id == 0 && _isPlayer != person.isPlayer);
+  }
+
+  Future<bool> _confirmDiscardChanges() async {
+    if (!_hasUnsavedChanges) return true;
+    final shouldDiscard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Änderungen verwerfen?'),
+        content: const Text(
+          'Es gibt ungespeicherte Änderungen. Möchtest du sie verwerfen?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Weiter bearbeiten'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Verwerfen'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDiscard != true || !mounted) return false;
+    setState(() => _setPerson(_person!));
+    return true;
+  }
+
+  Future<void> _closePersonForm() async {
+    if (!await _confirmDiscardChanges() || !mounted) return;
+    setState(() => _person = null);
+  }
+
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -127,6 +176,7 @@ class _PlayersPageState extends State<PlayersPage> {
   }
 
   Future<void> _openTeam(Team team) async {
+    if (!await _confirmDiscardChanges() || !mounted) return;
     final person = _person!;
     final coachOnly = person.isCoach &&
         !team.players.any(
@@ -163,8 +213,10 @@ class _PlayersPageState extends State<PlayersPage> {
       )),
     );
     if (selected == null || !mounted) return;
+    if (!await _confirmDiscardChanges() || !mounted) return;
+    final currentPerson = _person!;
     try {
-      await _repository.linkPerson(person.id, selected.id);
+      await _repository.linkPerson(currentPerson.id, selected.id);
       if (mounted) await _load();
     } catch (error) {
       if (mounted) {
@@ -403,7 +455,7 @@ class _PlayersPageState extends State<PlayersPage> {
   Widget build(BuildContext context) => PopScope(
         canPop: _person == null,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_saving) setState(() => _person = null);
+          if (!didPop && !_saving) unawaited(_closePersonForm());
         },
         child: Scaffold(
           appBar: AppBar(
@@ -419,8 +471,7 @@ class _PlayersPageState extends State<PlayersPage> {
                 : IconButton(
                     tooltip: 'Zurück zu Spielern',
                     icon: const Icon(Icons.arrow_back),
-                    onPressed:
-                        _saving ? null : () => setState(() => _person = null),
+                    onPressed: _saving ? null : _closePersonForm,
                   ),
             actions: [
               if (_person == null)

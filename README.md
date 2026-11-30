@@ -330,7 +330,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] Anzeigenamen für Spieler/Trainer unabhängig vom ursprünglichen Namen speichern; standardmäßig den Namen übernehmen und überall verwenden.
 - [x] "ohne Stichwort" auf der kachel in der punktewertung rausnehmen.
 - [ ] aktuelle punktewertung klappert
-- [ ] wenn spieler geändert, aber nicht gespeichert soll ein dialog kommen
+- [x] wenn spieler geändert, aber nicht gespeichert soll ein dialog kommen
 
 ## Linux-Installation
 

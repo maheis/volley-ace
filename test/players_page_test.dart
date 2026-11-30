@@ -485,6 +485,99 @@ void main() {
     expect(saved.visibleName, 'Alex Zuspiel');
   });
 
+  testWidgets('unsaved team player edits ask before leaving', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final database =
+        await databaseFactoryMemory.openDatabase('team-player-discard');
+    addTearDown(database.close);
+    await tester.runAsync(() => TeamsRepository(database).save([team(1)]));
+    await tester.pumpWidget(MaterialApp(
+      home: TeamsPage(
+        database: database,
+        initialTeamId: 1,
+        initialSection: 'players',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Spieler bearbeiten'));
+    await tester.tap(find.byTooltip('Spieler bearbeiten'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('team-player-number-input')),
+      '17',
+    );
+
+    await tester.tap(find.byIcon(Icons.arrow_back).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    await tester.tap(find.text('Weiter bearbeiten'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey('team-player-number-input')),
+          )
+          .controller!
+          .text,
+      '17',
+    );
+
+    await tester.tap(find.byIcon(Icons.arrow_back).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Verwerfen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Spieler'), findsOneWidget);
+    final savedTeam =
+        (await tester.runAsync(() => TeamsRepository(database).load()))!.single;
+    expect(savedTeam.players.single.number, 4);
+  });
+
+  testWidgets('unsaved person edits ask before leaving', (tester) async {
+    final database = await databaseFactoryMemory.openDatabase('person-discard');
+    addTearDown(database.close);
+    final personId = await tester.runAsync(() async {
+      return (await PeopleRepository(database).savePlayer(
+        const LocalPerson(id: 0, memberNumber: 0, name: 'Ada'),
+      ))
+          .id;
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: PlayersPage(database: database, initialPersonId: personId),
+    ));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('player-name-input')),
+      'Ada Neu',
+    );
+
+    await tester.tap(find.byTooltip('Zurück zu Spielern'));
+    await tester.pumpAndSettle();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    await tester.tap(find.text('Weiter bearbeiten'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.byKey(const ValueKey('player-name-input')),
+          )
+          .controller!
+          .text,
+      'Ada Neu',
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Änderungen verwerfen?'), findsOneWidget);
+    await tester.tap(find.text('Verwerfen'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('player-row-$personId')), findsOneWidget);
+    final saved =
+        (await tester.runAsync(() => PeopleRepository(database).load()))!
+            .single;
+    expect(saved.name, 'Ada');
+  });
+
   testWidgets('standalone coaches can be created and linked to a team',
       (tester) async {
     final database = await databaseFactoryMemory.openDatabase('coach-create');

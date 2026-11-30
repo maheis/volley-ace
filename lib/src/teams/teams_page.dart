@@ -1052,6 +1052,31 @@ class _TeamsPageState extends State<TeamsPage> {
   }
 
   void _openTeam(Team team, {String? section}) {
+    if (_activeSection == 'players' && section != 'players') {
+      unawaited(
+          _openTeamAfterMemberConfirmation(team, section, isPlayer: true));
+      return;
+    }
+    if (_activeSection == 'coaches' && section != 'coaches') {
+      unawaited(
+          _openTeamAfterMemberConfirmation(team, section, isPlayer: false));
+      return;
+    }
+    _openTeamNow(team, section: section);
+  }
+
+  Future<void> _openTeamAfterMemberConfirmation(
+    Team team,
+    String? section, {
+    required bool isPlayer,
+  }) async {
+    if (!await _confirmTeamMemberDiscard(isPlayer: isPlayer) || !mounted) {
+      return;
+    }
+    _openTeamNow(team, section: section);
+  }
+
+  void _openTeamNow(Team team, {String? section}) {
     if (section == 'info') {
       _teamNameController.text = team.name;
       _teamProfileController.text = team.profile;
@@ -1092,8 +1117,89 @@ class _TeamsPageState extends State<TeamsPage> {
         _selectedCoachId = null;
       });
 
+  bool get _playerFormHasUnsavedChanges {
+    final player = _editingPlayer;
+    if (player == null) {
+      return _playerNameController.text.trim().isNotEmpty ||
+          _playerNumberController.text.trim().isNotEmpty ||
+          _playerPositionController.text.trim().isNotEmpty ||
+          _playerProfileController.text.trim().isNotEmpty ||
+          _selectedPlayerPerson != null;
+    }
+    return _playerNameController.text.trim() != player.name.trim() ||
+        _playerNumberController.text.trim() !=
+            (player.number?.toString() ?? '') ||
+        _playerPositionController.text.trim() != player.position.trim() ||
+        _playerProfileController.text.trim() != player.profile.trim() ||
+        _selectedPlayerPerson?.id != player.personId;
+  }
+
+  bool get _coachFormHasUnsavedChanges {
+    final coach = _editingCoach;
+    if (coach == null) {
+      return _coachNameController.text.trim().isNotEmpty ||
+          _coachProfileController.text.trim().isNotEmpty ||
+          _coachPositionController.text.trim().isNotEmpty ||
+          _coachBirthDate != null ||
+          _selectedCoachPerson != null;
+    }
+    return _coachNameController.text.trim() != coach.name.trim() ||
+        _coachProfileController.text.trim() != coach.profile.trim() ||
+        _coachPositionController.text.trim() != coach.position.trim() ||
+        _coachBirthDate != coach.birthDate ||
+        _selectedCoachPerson?.id != coach.personId;
+  }
+
+  Future<bool> _confirmTeamMemberDiscard({required bool isPlayer}) async {
+    final hasChanges =
+        isPlayer ? _playerFormHasUnsavedChanges : _coachFormHasUnsavedChanges;
+    if (!hasChanges) return true;
+    final shouldDiscard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Änderungen verwerfen?'),
+        content: const Text(
+          'Es gibt ungespeicherte Änderungen. Möchtest du sie verwerfen?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Weiter bearbeiten'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Verwerfen'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDiscard != true || !mounted) return false;
+    setState(isPlayer ? _clearPlayerForm : _clearCoachForm);
+    return true;
+  }
+
+  Future<void> _cancelPlayerForm() async {
+    if (await _confirmTeamMemberDiscard(isPlayer: true) && mounted) {
+      setState(_clearPlayerForm);
+    }
+  }
+
+  Future<void> _cancelCoachForm() async {
+    if (await _confirmTeamMemberDiscard(isPlayer: false) && mounted) {
+      setState(_clearCoachForm);
+    }
+  }
+
   void _handleSystemBack() {
     if (_selectedTeamId == null) return;
+    if (_activeSection == 'players') {
+      unawaited(_handleTeamMemberBack(isPlayer: true));
+      return;
+    }
+    if (_activeSection == 'coaches') {
+      unawaited(_handleTeamMemberBack(isPlayer: false));
+      return;
+    }
     setState(() {
       if (_activeSection == 'player-stats') {
         _activeSection = 'players';
@@ -1108,6 +1214,13 @@ class _TeamsPageState extends State<TeamsPage> {
         _selectedCoachId = null;
       }
     });
+  }
+
+  Future<void> _handleTeamMemberBack({required bool isPlayer}) async {
+    if (!await _confirmTeamMemberDiscard(isPlayer: isPlayer) || !mounted) {
+      return;
+    }
+    setState(() => _activeSection = null);
   }
 
   void _showPlayerStats(TeamPlayer player) => setState(() {
@@ -1873,7 +1986,7 @@ class _TeamsPageState extends State<TeamsPage> {
                 child: IconButton(
                   icon: const Icon(Icons.close),
                   tooltip: 'Bearbeitung abbrechen',
-                  onPressed: () => setState(_clearPlayerForm),
+                  onPressed: _cancelPlayerForm,
                 ),
               ),
             const SizedBox(height: 24),
@@ -2225,7 +2338,7 @@ class _TeamsPageState extends State<TeamsPage> {
                 child: IconButton(
                   icon: const Icon(Icons.close),
                   tooltip: 'Bearbeitung abbrechen',
-                  onPressed: () => setState(_clearCoachForm),
+                  onPressed: _cancelCoachForm,
                 ),
               ),
             const SizedBox(height: 24),
