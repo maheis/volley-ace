@@ -77,6 +77,8 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [x] Eigener Hauptmenüpunkt über Teams mit Personenliste nach ID
   - [x] Freitextfilter nach Person und/oder Mannschaft
   - [x] Spieler und Trainer zentral mit Name und Geburtsdatum pflegen
+  - [x] Ursprünglichen Namen und separat gespeicherten Anzeigenamen für Spieler und Trainer verwalten
+  - [x] Anzeigenamen standardmäßig aus dem Namen übernehmen und in Teams, Trainings, Spielen und Aufstellungen verwenden
   - [x] Mannschaftsverknüpfungen anzeigen und passenden Team-Bereich direkt öffnen
   - [x] Personen ohne Mannschaft anlegen und einer Mannschaft zuordnen
   - [x] Trikotnummer, Position und Profile bleiben mannschaftsspezifisch
@@ -325,9 +327,10 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] .odt wird am handy von volleyace gekarpert, soll aber nur seine eigene dateiendung verknüpfen (.vace)
 - [x] D&D auch in der Startaufstellung einbauen
 - [x] "Rot" bei Aufschlag Auswahl durch "Gegner" ersetzten
-- [ ] Spitzname/Anzeigenamen für Spieler/Trainer
+- [x] Anzeigenamen für Spieler/Trainer unabhängig vom ursprünglichen Namen speichern; standardmäßig den Namen übernehmen und überall verwenden.
 - [x] "ohne Stichwort" auf der kachel in der punktewertung rausnehmen.
 - [ ] aktuelle punktewertung klappert
+- [ ] wenn spieler geändert, aber nicht gespeichert soll ein dialog kommen
 
 ## Linux-Installation
 

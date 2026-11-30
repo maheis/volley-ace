@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/app.dart';
+import 'package:volleyace/src/analytics/match_stats_page.dart';
+import 'package:volleyace/src/backup/app_backup_service.dart';
+import 'package:volleyace/src/scoreboard/rotation_state.dart';
 import 'package:volleyace/src/settings/settings_controller.dart';
 import 'package:volleyace/src/settings/settings_repository.dart';
 import 'package:volleyace/src/teams/players_page.dart';
 import 'package:volleyace/src/teams/teams_page.dart';
+import 'package:volleyace/src/training/training_page.dart';
 
 void main() {
   testWidgets('main menu opens the player directory', (tester) async {
@@ -93,6 +97,189 @@ void main() {
     expect(
         (await TeamsRepository(database).load()).first.players.single.birthDate,
         isNull);
+  });
+
+  test('display names preserve originals and update linked records', () async {
+    final database = await databaseFactoryMemory.openDatabase('display-names');
+    addTearDown(database.close);
+    final sourceTeam = Team(
+      id: 1,
+      name: 'U18 Nord',
+      players: [
+        TeamPlayer(
+          id: 11,
+          name: 'Ada Original',
+          number: 7,
+          birthDate: null,
+          position: 'Zuspiel',
+          profile: '',
+        ),
+      ],
+      coaches: [
+        const TeamCoach(
+          id: 3,
+          name: 'Coach Original',
+          profile: 'Mannschaftsprofil',
+          birthDate: null,
+          position: 'Trainerin',
+        ),
+      ],
+    );
+    await TeamsRepository(database).save([sourceTeam]);
+    final peopleRepository = PeopleRepository(database);
+    final directory = await peopleRepository.loadDirectory();
+    expect(directory.people, hasLength(2));
+    final player = directory.people.singleWhere((person) => person.isPlayer);
+    final coach = directory.people.singleWhere((person) => person.isCoach);
+    final alias = player.copyWith(displayName: 'Ada Zuspiel');
+    await peopleRepository.savePerson(alias);
+    await peopleRepository.savePerson(
+      coach.copyWith(displayName: 'Coach Mara'),
+    );
+
+    final storedPeople = await peopleRepository.load();
+    final savedPlayer =
+        storedPeople.singleWhere((person) => person.id == player.id);
+    final savedCoach =
+        storedPeople.singleWhere((person) => person.id == coach.id);
+    expect(savedPlayer.name, 'Ada Original');
+    expect(savedPlayer.displayName, 'Ada Zuspiel');
+    expect(savedPlayer.visibleName, 'Ada Zuspiel');
+    final restoredPerson = LocalPerson.fromJson(savedPlayer.toJson());
+    expect(restoredPerson.name, 'Ada Original');
+    expect(restoredPerson.visibleName, 'Ada Zuspiel');
+    expect(savedCoach.name, 'Coach Original');
+    expect(savedCoach.visibleName, 'Coach Mara');
+    final linkedTeam = (await TeamsRepository(database).load()).single;
+    final bundle = await AppBackupService.buildTeamBundle(database, linkedTeam);
+    final bundledPeople = ((bundle['people'] as Map)['people'] as List)
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList();
+    final bundledPlayer = bundledPeople.singleWhere(
+      (entry) => entry['id'] == player.id,
+    );
+    expect(bundledPlayer['name'], 'Ada Original');
+    expect(bundledPlayer['displayName'], 'Ada Zuspiel');
+    expect(linkedTeam.players.single.name, 'Ada Zuspiel');
+    expect(linkedTeam.coaches.single.name, 'Coach Mara');
+    expect(linkedTeam.players.single.position, 'Zuspiel');
+    expect(linkedTeam.coaches.single.profile, 'Mannschaftsprofil');
+
+    final rotationSnapshot = ScoreboardRotationState(
+      league: 'U18',
+      left: RotationTeamState(
+        name: sourceTeam.name,
+        sourceTeamId: sourceTeam.id,
+        players: const [
+          RotationPlayer(
+            id: 'match-11',
+            name: 'Ada Original',
+            number: 7,
+          ),
+        ],
+        positions: const ['match-11'],
+      ),
+      right: const RotationTeamState(),
+      servingSide: 0,
+    );
+    final scoreboardStore =
+        StoreRef<String, Map<String, dynamic>>('scoreboard');
+    await scoreboardStore.record('current').put(database, {
+      'rotationState': rotationSnapshot.toJson(),
+    });
+    await scoreboardStore.record('snapshots').put(database, {
+      'items': [
+        {
+          'id': 'snapshot-1',
+          'name': 'Endstand',
+          'savedAtMillis': 1,
+          'state': {'rotationState': rotationSnapshot.toJson()},
+        },
+      ],
+    });
+
+    await MatchStatsRepository(database).save(MatchStatsState(matches: [
+      MatchGame(
+        id: 1,
+        createdAt: DateTime(2026, 11, 1),
+        location: 'Halle',
+        opponentTeam: 'Team Rot',
+        matchDateTime: DateTime(2026, 11, 1),
+        matchTag: '',
+        matchType: 'Liga',
+        rotationSetup: rotationSnapshot,
+        coaches: [MatchCoach(id: 3, name: coach.name)],
+        players: [
+          MatchPlayer(
+            id: 1,
+            name: player.name,
+            number: 7,
+            teamPlayerId: 11,
+            sourceTeamId: sourceTeam.id,
+          ),
+        ],
+        events: [
+          MatchEvent(
+            id: 1,
+            playerId: 1,
+            playerIds: const [1],
+            playerName: player.name,
+            playerNumber: 7,
+            kind: 'point',
+            category: 'Angriff',
+            occurredAt: DateTime(2026, 11, 1),
+          ),
+        ],
+      ),
+    ]));
+    await TrainingRepository(database).save([
+      TrainingSession(
+        id: 1,
+        name: 'Training',
+        teamId: sourceTeam.id,
+        teamIds: [sourceTeam.id],
+        date: DateTime(2026, 11, 2),
+        location: 'Halle',
+        duration: '90',
+        description: '',
+        exercises: const [],
+        attendance: const {'player:11': TrainingAttendance.participating},
+        comments: const {},
+        guests: [player.name],
+      ),
+    ]);
+    await peopleRepository.savePerson(
+      savedCoach.copyWith(displayName: 'Coach Mara'),
+    );
+    await peopleRepository.savePerson(savedPlayer.copyWith(
+      displayName: 'Ada Zuspielerin',
+    ));
+
+    final updatedMatch =
+        (await MatchStatsRepository(database).load()).matches.single;
+    expect(updatedMatch.players.single.name, 'Ada Zuspielerin');
+    expect(updatedMatch.events.single.playerName, 'Ada Zuspielerin');
+    expect(updatedMatch.coaches.single.name, 'Coach Mara');
+    expect(updatedMatch.rotationSetup!.left.players.single.name,
+        'Ada Zuspielerin');
+    final currentScoreboard =
+        await scoreboardStore.record('current').get(database);
+    final currentRotation = ScoreboardRotationState.fromJson(
+      currentScoreboard?['rotationState'],
+    );
+    expect(currentRotation!.left.players.single.name, 'Ada Zuspielerin');
+    final savedSnapshots =
+        await scoreboardStore.record('snapshots').get(database);
+    final savedRotation = ScoreboardRotationState.fromJson(
+      (savedSnapshots!['items'] as List).single['state']['rotationState'],
+    );
+    expect(savedRotation!.left.players.single.name, 'Ada Zuspielerin');
+    final updatedSession = (await TrainingRepository(database).load()).single;
+    expect(updatedSession.guests, ['Ada Zuspielerin']);
+    expect(updatedSession.attendance, {
+      'player:11': TrainingAttendance.participating,
+    });
   });
 
   test('unlinked players remain in the directory and receive unique IDs',
@@ -258,8 +445,44 @@ void main() {
     final people =
         await tester.runAsync(() => PeopleRepository(database).load());
     expect(people!.single.name, 'Cara');
+    expect(people.single.displayName, isNull);
+    expect(people.single.visibleName, 'Cara');
     expect(people.single.isPlayer, isTrue);
     expect(find.text('ID ${people.single.id}'), findsOneWidget);
+  });
+
+  testWidgets('person alias is editable without replacing the original name',
+      (tester) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('display-name-ui');
+    addTearDown(database.close);
+    await tester.runAsync(() => PeopleRepository(database).savePlayer(
+          const LocalPerson(
+            id: 0,
+            memberNumber: 0,
+            name: 'Alex Original',
+          ),
+        ));
+    final person =
+        (await tester.runAsync(() => PeopleRepository(database).load()))!
+            .single;
+    await tester.pumpWidget(MaterialApp(
+      home: PlayersPage(database: database, initialPersonId: person.id),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Alex Original'), findsWidgets);
+    await tester.enterText(
+      find.byKey(const ValueKey('player-display-name-input')),
+      'Alex Zuspiel',
+    );
+    await tester.tap(find.byKey(const ValueKey('player-save-button')));
+    await tester.pumpAndSettle();
+    final saved =
+        (await tester.runAsync(() => PeopleRepository(database).load()))!
+            .single;
+    expect(saved.name, 'Alex Original');
+    expect(saved.displayName, 'Alex Zuspiel');
+    expect(saved.visibleName, 'Alex Zuspiel');
   });
 
   testWidgets('standalone coaches can be created and linked to a team',

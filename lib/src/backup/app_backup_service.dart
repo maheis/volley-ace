@@ -173,7 +173,8 @@ class AppBackupService {
     final people = records(backup['people'], 'people')
         .where((person) =>
             peopleIds.contains(person['id']) ||
-            guestNames.contains(person['name']))
+            guestNames.contains(person['name']) ||
+            guestNames.contains(person['displayName']))
         .toList();
     final exercises = records(backup['trainingExercises'], 'exercises')
         .where((exercise) => exerciseIds.contains(exercise['id']))

@@ -19,12 +19,14 @@ class _PlayersPageState extends State<PlayersPage> {
   late final _repository = PeopleRepository(widget.database);
   final _filter = TextEditingController();
   final _name = TextEditingController();
+  final _displayName = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   List<LocalPerson> _people = [];
   List<Team> _teams = [];
   LocalPerson? _person;
   DateTime? _birthDate;
   bool _isPlayer = true;
+  bool _displayNameWasEdited = false;
   bool _loading = true;
   bool _saving = false;
   bool _initialOpened = false;
@@ -40,6 +42,7 @@ class _PlayersPageState extends State<PlayersPage> {
   void dispose() {
     _filter.dispose();
     _name.dispose();
+    _displayName.dispose();
     super.dispose();
   }
 
@@ -82,6 +85,8 @@ class _PlayersPageState extends State<PlayersPage> {
   void _setPerson(LocalPerson person) {
     _person = person;
     _name.text = person.name;
+    _displayName.text = person.displayName ?? person.name;
+    _displayNameWasEdited = person.displayName != null;
     _birthDate = person.birthDate;
     _isPlayer = person.isPlayer;
   }
@@ -92,8 +97,13 @@ class _PlayersPageState extends State<PlayersPage> {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
+      final name = _name.text.trim();
+      final displayName = _displayName.text.trim();
       final saved = await _repository.savePerson(_person!.copyWith(
-        name: _name.text,
+        name: name,
+        displayName:
+            displayName.isEmpty || displayName == name ? null : displayName,
+        clearDisplayName: displayName.isEmpty || displayName == name,
         birthDate: _birthDate,
         clearBirthDate: _birthDate == null,
         isPlayer: _person!.id == 0 ? _isPlayer : _person!.isPlayer,
@@ -185,7 +195,7 @@ class _PlayersPageState extends State<PlayersPage> {
         .where((token) => token.isNotEmpty);
     final visible = _people.where((person) {
       final text =
-          '${person.id} ${person.name} ${_linkedTeams(person).map((team) => team.name).join(' ')}'
+          '${person.id} ${person.name} ${person.visibleName} ${_linkedTeams(person).map((team) => team.name).join(' ')}'
               .toLowerCase();
       return tokens.every(text.contains);
     }).toList();
@@ -242,7 +252,7 @@ class _PlayersPageState extends State<PlayersPage> {
                           ),
                         ),
                         title: Text(
-                          person.name,
+                          person.visibleName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -251,7 +261,7 @@ class _PlayersPageState extends State<PlayersPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '$roles · ID ${person.id}${person.birthDate == null ? '' : ' · ${_date(person.birthDate!)}'}',
+                              '$roles · ID ${person.id}${person.birthDate == null ? '' : ' · ${_date(person.birthDate!)}'}${person.visibleName == person.name ? '' : ' · ${person.name}'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -318,10 +328,28 @@ class _PlayersPageState extends State<PlayersPage> {
           controller: _name,
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(
-              labelText: 'Name', border: OutlineInputBorder()),
+              labelText: 'Ursprünglicher Name', border: OutlineInputBorder()),
+          onChanged: (value) {
+            if (!_displayNameWasEdited) _displayName.text = value;
+          },
           validator: (value) => value == null || value.trim().isEmpty
               ? 'Name erforderlich'
               : null,
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          key: const ValueKey('player-display-name-input'),
+          controller: _displayName,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Anzeigename',
+            helperText:
+                'Wird in Mannschaften, Spielen und Trainings verwendet.',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (value) {
+            _displayNameWasEdited = value.trim() != _name.text.trim();
+          },
         ),
         const SizedBox(height: 12),
         InputDecorator(
@@ -385,7 +413,7 @@ class _PlayersPageState extends State<PlayersPage> {
                     ? _isPlayer
                         ? 'Neuer Spieler'
                         : 'Neuer Trainer'
-                    : _person!.name),
+                    : _person!.visibleName),
             leading: _person == null
                 ? null
                 : IconButton(

@@ -7,6 +7,7 @@ import 'package:sembast/sembast.dart';
 
 import '../analytics/match_stats_page.dart';
 import '../backup/app_backup_service.dart';
+import '../scoreboard/rotation_state.dart';
 import '../theme/app_palette.dart';
 import 'players_page.dart';
 
@@ -15,6 +16,7 @@ class LocalPerson {
     required this.id,
     required this.memberNumber,
     required this.name,
+    this.displayName,
     this.birthDate,
     this.isPlayer = false,
     this.isCoach = false,
@@ -23,12 +25,18 @@ class LocalPerson {
   final int id;
   final int memberNumber;
   final String name;
+  final String? displayName;
   final DateTime? birthDate;
   final bool isPlayer;
   final bool isCoach;
 
+  String get visibleName =>
+      displayName?.trim().isNotEmpty == true ? displayName!.trim() : name;
+
   LocalPerson copyWith({
     String? name,
+    String? displayName,
+    bool clearDisplayName = false,
     DateTime? birthDate,
     bool clearBirthDate = false,
     bool? isPlayer,
@@ -38,6 +46,7 @@ class LocalPerson {
         id: id,
         memberNumber: memberNumber,
         name: name ?? this.name,
+        displayName: clearDisplayName ? null : displayName ?? this.displayName,
         birthDate: clearBirthDate ? null : birthDate ?? this.birthDate,
         isPlayer: isPlayer ?? this.isPlayer,
         isCoach: isCoach ?? this.isCoach,
@@ -47,6 +56,7 @@ class LocalPerson {
         'id': id,
         'memberNumber': memberNumber,
         'name': name,
+        'displayName': displayName,
         'birthDateMillis': birthDate?.millisecondsSinceEpoch,
         'isPlayer': isPlayer,
         'isCoach': isCoach,
@@ -58,6 +68,9 @@ class LocalPerson {
             ? (data['memberNumber'] as num).toInt()
             : 0,
         name: data['name'] is String ? data['name'] as String : '',
+        displayName: data['displayName'] is String
+            ? data['displayName'] as String
+            : null,
         birthDate: data['birthDateMillis'] is num
             ? DateTime.fromMillisecondsSinceEpoch(
                 (data['birthDateMillis'] as num).toInt())
@@ -118,14 +131,16 @@ class PeopleRepository {
             1;
 
         LocalPerson resolve(int? personId, String name, DateTime? birthDate,
-          {required bool isPlayer, required bool isCoach}) {
+            {required bool isPlayer, required bool isCoach}) {
           var person =
               people.where((entry) => entry.id == personId).firstOrNull;
           if (personId == null) {
             person = people
                 .where((entry) =>
                     entry.name.trim().toLowerCase() ==
-                    name.trim().toLowerCase())
+                        name.trim().toLowerCase() ||
+                    entry.visibleName.trim().toLowerCase() ==
+                        name.trim().toLowerCase())
                 .firstOrNull;
           }
           if (person == null) {
@@ -163,7 +178,7 @@ class PeopleRepository {
                     return player.copyWith(
                         personId: person.id,
                         memberNumber: person.memberNumber,
-                        name: person.name,
+                        name: person.visibleName,
                         birthDate: person.birthDate,
                         clearBirthDate: person.birthDate == null);
                   }).toList(),
@@ -178,7 +193,7 @@ class PeopleRepository {
                     return coach.copyWith(
                         personId: person.id,
                         memberNumber: person.memberNumber,
-                        name: person.name,
+                        name: person.visibleName,
                         birthDate: person.birthDate,
                         clearBirthDate: person.birthDate == null);
                   }).toList(),
@@ -198,14 +213,16 @@ class PeopleRepository {
   Future<LocalPerson> savePlayer(LocalPerson person) =>
       savePerson(person.copyWith(isPlayer: true));
 
-    Future<LocalPerson> saveCoach(LocalPerson person) =>
+  Future<LocalPerson> saveCoach(LocalPerson person) =>
       savePerson(person.copyWith(isCoach: true));
 
-    Future<LocalPerson> savePerson(LocalPerson person) =>
+  Future<LocalPerson> savePerson(LocalPerson person) =>
       _database.transaction((transaction) async {
         final people = await load(client: transaction);
         final repository = TeamsRepository(_database);
         final teams = await repository.load(client: transaction);
+        final previousPerson =
+            people.where((entry) => entry.id == person.id).firstOrNull;
         if (person.name.trim().isEmpty) {
           throw ArgumentError('Ein Personenname ist erforderlich.');
         }
@@ -223,10 +240,18 @@ class PeopleRepository {
                             : maximum) +
                     1,
                 name: person.name.trim(),
+                displayName: person.displayName?.trim().isNotEmpty == true
+                    ? person.displayName!.trim()
+                    : null,
                 birthDate: person.birthDate,
                 isPlayer: person.isPlayer,
                 isCoach: person.isCoach)
-              : person.copyWith(name: person.name.trim());
+            : person.copyWith(
+                name: person.name.trim(),
+                displayName: person.displayName?.trim().isNotEmpty == true
+                    ? person.displayName!.trim()
+                    : null,
+              );
         final index = people.indexWhere((entry) => entry.id == saved.id);
         if (index == -1) {
           people.add(saved);
@@ -234,30 +259,272 @@ class PeopleRepository {
           people[index] = saved;
         }
         await save(people, client: transaction);
-        await repository.save(
-            teams
-                .map((team) => team.copyWith(
-                      players: team.players
-                          .map((player) => player.personId == saved.id
-                              ? player.copyWith(
-                                  name: saved.name,
-                                  birthDate: saved.birthDate,
-                                  clearBirthDate: saved.birthDate == null)
-                              : player)
-                          .toList(),
-                      coaches: team.coaches
-                          .map((coach) => coach.personId == saved.id
-                              ? coach.copyWith(
-                                  name: saved.name,
-                                  birthDate: saved.birthDate,
-                                  clearBirthDate: saved.birthDate == null)
-                              : coach)
-                          .toList(),
-                    ))
-                .toList(),
-            client: transaction);
+        final linkedTeams = teams
+            .map((team) => team.copyWith(
+                  players: team.players
+                      .map((player) => player.personId == saved.id
+                          ? player.copyWith(
+                              name: saved.visibleName,
+                              birthDate: saved.birthDate,
+                              clearBirthDate: saved.birthDate == null)
+                          : player)
+                      .toList(),
+                  coaches: team.coaches
+                      .map((coach) => coach.personId == saved.id
+                          ? coach.copyWith(
+                              name: saved.visibleName,
+                              birthDate: saved.birthDate,
+                              clearBirthDate: saved.birthDate == null)
+                          : coach)
+                      .toList(),
+                ))
+            .toList();
+        await repository.save(linkedTeams, client: transaction);
+        await _syncDisplayNameReferences(
+          transaction,
+          person: saved,
+          previousTeams: teams,
+          previousNames: {
+            person.name,
+            if (previousPerson != null) ...[
+              previousPerson.name,
+              previousPerson.visibleName,
+            ],
+          },
+        );
         return saved;
       });
+}
+
+Future<void> _syncDisplayNameReferences(
+  DatabaseClient transaction, {
+  required LocalPerson person,
+  required List<Team> previousTeams,
+  required Set<String> previousNames,
+}) async {
+  final linkedTeams = previousTeams.where((team) =>
+      team.players.any((player) => player.personId == person.id) ||
+      team.coaches.any((coach) => coach.personId == person.id));
+  if (linkedTeams.isEmpty) return;
+
+  final matchStore = StoreRef<String, Map<String, dynamic>>('analytics');
+  final matchRecord = matchStore.record('match_stats');
+  final matchData = await matchRecord.get(transaction);
+  if (matchData != null) {
+    final state = MatchStatsState.fromJson(matchData);
+    final matches = state.matches.map((match) {
+      final matchTeamIds = <int>{
+        if (match.teamId != null) match.teamId!,
+        ...match.players.map((player) => player.sourceTeamId).whereType<int>(),
+      };
+      final team = linkedTeams
+          .where((team) => matchTeamIds.contains(team.id))
+          .firstOrNull;
+      if (team == null) return match;
+
+      final renamedPlayers = <int, ({String oldName, String newName})>{};
+      for (final player in match.players) {
+        final teamPlayer = team.players.where((candidate) {
+          if (candidate.personId != person.id) return false;
+          if (player.teamPlayerId != null) {
+            return player.teamPlayerId == candidate.id &&
+                (player.sourceTeamId == null || player.sourceTeamId == team.id);
+          }
+          return player.name.trim().toLowerCase() ==
+                  candidate.name.trim().toLowerCase() &&
+              player.number == (candidate.number ?? 0);
+        }).firstOrNull;
+        if (teamPlayer != null) {
+          renamedPlayers[player.id] = (
+            oldName: player.name,
+            newName: person.visibleName,
+          );
+        }
+      }
+
+      final renamedCoaches = <int, ({String oldName, String newName})>{};
+      for (final coach in match.coaches) {
+        final teamCoach = team.coaches.where((candidate) {
+          if (candidate.personId != person.id) return false;
+          return candidate.id == coach.id ||
+              coach.name.trim().toLowerCase() ==
+                  candidate.name.trim().toLowerCase();
+        }).firstOrNull;
+        if (teamCoach != null) {
+          renamedCoaches[coach.id] = (
+            oldName: coach.name,
+            newName: person.visibleName,
+          );
+        }
+      }
+      if (renamedPlayers.isEmpty && renamedCoaches.isEmpty) return match;
+
+      final updatedPlayers = match.players
+          .map((player) => renamedPlayers.containsKey(player.id)
+              ? player.copyWith(name: renamedPlayers[player.id]!.newName)
+              : player)
+          .toList();
+      final updatedCoaches = match.coaches
+          .map((coach) => renamedCoaches.containsKey(coach.id)
+              ? MatchCoach(
+                  id: coach.id, name: renamedCoaches[coach.id]!.newName)
+              : coach)
+          .toList();
+      final updatedEvents = match.events.map((event) {
+        final updatedEventName = event.playerName.split(',').map((name) {
+          final normalized = name.trim().toLowerCase();
+          for (final change in renamedPlayers.values) {
+            if (change.oldName.trim().toLowerCase() == normalized) {
+              return change.newName;
+            }
+          }
+          return name.trim();
+        }).join(', ');
+        final replacement = event.replacedPlayerId == null
+            ? null
+            : renamedPlayers[event.replacedPlayerId];
+        return event.copyWith(
+          playerName: updatedEventName,
+          replacedPlayerName: replacement?.newName,
+        );
+      }).toList();
+      ScoreboardRotationState? updateRotation() {
+        final rotation = match.rotationSetup;
+        if (rotation == null) return null;
+
+        RotationTeamState updateTeam(RotationTeamState state) {
+          if (state.sourceTeamId != team.id) return state;
+          return state.copyWith(
+            players: state.players.map((rotationPlayer) {
+              final member = team.players.where((candidate) {
+                if (candidate.personId != person.id) return false;
+                final idMatches = rotationPlayer.id == '${candidate.id}' ||
+                    rotationPlayer.id == 'match-${candidate.id}';
+                return idMatches ||
+                    (rotationPlayer.name.trim().toLowerCase() ==
+                            candidate.name.trim().toLowerCase() &&
+                        rotationPlayer.number == candidate.number);
+              }).firstOrNull;
+              return member == null
+                  ? rotationPlayer
+                  : RotationPlayer(
+                      id: rotationPlayer.id,
+                      name: person.visibleName,
+                      number: rotationPlayer.number,
+                    );
+            }).toList(),
+          );
+        }
+
+        return rotation.copyWith(
+          left: updateTeam(rotation.left),
+          right: updateTeam(rotation.right),
+        );
+      }
+
+      return match.copyWith(
+        players: updatedPlayers,
+        coaches: updatedCoaches,
+        events: updatedEvents,
+        rotationSetup: updateRotation(),
+      );
+    }).toList();
+    await matchRecord.put(
+        transaction, MatchStatsState(matches: matches).toJson());
+  }
+
+  final trainingStore = StoreRef<String, Map<String, dynamic>>('training');
+  final sessionsRecord = trainingStore.record('sessions');
+  final trainingData = await sessionsRecord.get(transaction);
+  final storedSessions = trainingData?['sessions'];
+  if (storedSessions is List) {
+    final linkedTeamIds = linkedTeams.map((team) => team.id).toSet();
+    final sessions = storedSessions.whereType<Map>().map((rawSession) {
+      final session = Map<String, dynamic>.from(rawSession);
+      final rawTeamIds = session['teamIds'];
+      final teamIds = rawTeamIds is List
+          ? rawTeamIds.whereType<num>().map((id) => id.toInt()).toSet()
+          : session['teamId'] is num
+              ? <int>{(session['teamId'] as num).toInt()}
+              : <int>{};
+      if (teamIds.intersection(linkedTeamIds).isNotEmpty &&
+          session['guests'] is List) {
+        session['guests'] = (session['guests'] as List)
+            .map((guest) =>
+                previousNames.contains(guest) ? person.visibleName : guest)
+            .toList();
+      }
+      return session;
+    }).toList();
+    await sessionsRecord.put(transaction, <String, dynamic>{
+      ...trainingData!,
+      'sessions': sessions,
+    });
+  }
+
+  Map<String, dynamic>? updateScoreboardState(dynamic rawState) {
+    if (rawState is! Map) return null;
+    final state = Map<String, dynamic>.from(rawState);
+    final rawRotation = state['rotationState'];
+    if (rawRotation is! Map) return state;
+    final rotation = Map<String, dynamic>.from(rawRotation);
+    for (final side in ['left', 'right']) {
+      final rawTeamState = rotation[side];
+      if (rawTeamState is! Map) continue;
+      final teamState = Map<String, dynamic>.from(rawTeamState);
+      final sourceTeamId = teamState['sourceTeamId'];
+      final sourceTeam = sourceTeamId is num
+          ? linkedTeams
+              .where((team) => team.id == sourceTeamId.toInt())
+              .firstOrNull
+          : null;
+      if (sourceTeam == null || teamState['players'] is! List) {
+        continue;
+      }
+      teamState['players'] = (teamState['players'] as List).map((rawPlayer) {
+        if (rawPlayer is! Map) return rawPlayer;
+        final rotationPlayer = Map<String, dynamic>.from(rawPlayer);
+        final name = rotationPlayer['name'];
+        final number = rotationPlayer['number'];
+        final isLinkedPerson = sourceTeam.players.any((player) =>
+            player.personId == person.id &&
+            name is String &&
+            (name == player.name || previousNames.contains(name)) &&
+            (number == null || number == player.number));
+        if (isLinkedPerson) rotationPlayer['name'] = person.visibleName;
+        return rotationPlayer;
+      }).toList();
+      rotation[side] = teamState;
+    }
+    state['rotationState'] = rotation;
+    return state;
+  }
+
+  final scoreboardStore = StoreRef<String, Map<String, dynamic>>('scoreboard');
+  final currentStateRecord = scoreboardStore.record('current');
+  final currentState = await currentStateRecord.get(transaction);
+  if (currentState != null) {
+    final updated = updateScoreboardState(currentState);
+    if (updated != null) await currentStateRecord.put(transaction, updated);
+  }
+  final snapshotsRecord = scoreboardStore.record('snapshots');
+  final snapshotData = await snapshotsRecord.get(transaction);
+  final snapshots = snapshotData?['items'];
+  if (snapshots is List) {
+    final updatedSnapshots = snapshots.map((rawSnapshot) {
+      if (rawSnapshot is! Map || rawSnapshot['state'] is! Map) {
+        return rawSnapshot;
+      }
+      return <String, dynamic>{
+        ...Map<String, dynamic>.from(rawSnapshot),
+        'state': updateScoreboardState(rawSnapshot['state']),
+      };
+    }).toList();
+    await snapshotsRecord.put(transaction, <String, dynamic>{
+      ...?snapshotData,
+      'items': updatedSnapshots,
+    });
+  }
 }
 
 extension PlayerTeamLinks on PeopleRepository {
@@ -286,7 +553,7 @@ extension PlayerTeamLinks on PeopleRepository {
             ...players,
             TeamPlayer(
               id: nextId,
-              name: person.name,
+              name: person.visibleName,
               number: null,
               birthDate: person.birthDate,
               position: '',
@@ -298,16 +565,14 @@ extension PlayerTeamLinks on PeopleRepository {
         }
         if (person.isCoach &&
             !coaches.any((coach) => coach.personId == personId)) {
-          final nextId = coaches.fold<int>(
-                  0,
-                  (maximum, coach) =>
-                      coach.id > maximum ? coach.id : maximum) +
+          final nextId = coaches.fold<int>(0,
+                  (maximum, coach) => coach.id > maximum ? coach.id : maximum) +
               1;
           coaches = [
             ...coaches,
             TeamCoach(
               id: nextId,
-              name: person.name,
+              name: person.visibleName,
               profile: '',
               birthDate: person.birthDate,
               position: '',
@@ -737,6 +1002,25 @@ class _TeamsPageState extends State<TeamsPage> {
       await _peopleRepository.save(_people);
       return updated;
     }
+    final existingPerson = _people.where((person) {
+      final normalized = name.trim().toLowerCase();
+      return person.name.trim().toLowerCase() == normalized ||
+          person.visibleName.trim().toLowerCase() == normalized;
+    }).firstOrNull;
+    if (existingPerson != null) {
+      if ((!isPlayer || existingPerson.isPlayer) &&
+          (!isCoach || existingPerson.isCoach)) {
+        return existingPerson;
+      }
+      final updated = existingPerson.copyWith(
+        isPlayer: existingPerson.isPlayer || isPlayer,
+        isCoach: existingPerson.isCoach || isCoach,
+      );
+      _people[_people.indexWhere((person) => person.id == updated.id)] =
+          updated;
+      await _peopleRepository.save(_people);
+      return updated;
+    }
     final nextNumber = _people.isEmpty
         ? 1
         : _people
@@ -985,7 +1269,7 @@ class _TeamsPageState extends State<TeamsPage> {
                 .reduce((a, b) => a > b ? a : b) +
             1;
     final player = editingPlayer?.copyWith(
-          name: person.name,
+          name: person.visibleName,
           number: number,
           clearNumber: numberText.isEmpty,
           birthDate: person.birthDate,
@@ -997,7 +1281,7 @@ class _TeamsPageState extends State<TeamsPage> {
         ) ??
         TeamPlayer(
           id: nextId,
-          name: person.name,
+          name: person.visibleName,
           number: number,
           birthDate: person.birthDate,
           position: _playerPositionController.text.trim(),
@@ -1038,7 +1322,7 @@ class _TeamsPageState extends State<TeamsPage> {
             1;
     final profile = _coachProfileController.text.trim();
     final coach = editingCoach?.copyWith(
-          name: person.name,
+          name: person.visibleName,
           profile: profile,
           birthDate: person.birthDate,
           clearBirthDate: person.birthDate == null,
@@ -1048,7 +1332,7 @@ class _TeamsPageState extends State<TeamsPage> {
         ) ??
         TeamCoach(
           id: nextId,
-          name: person.name,
+          name: person.visibleName,
           profile: profile,
           birthDate: person.birthDate,
           position: _coachPositionController.text.trim(),
@@ -1419,18 +1703,18 @@ class _TeamsPageState extends State<TeamsPage> {
     bool readOnly = false,
   }) {
     return Autocomplete<LocalPerson>(
-      displayStringForOption: (person) => person.name,
+      displayStringForOption: (person) => person.visibleName,
       optionsBuilder: (value) {
         final query = value.text.trim().toLowerCase();
         if (query.isEmpty) return const Iterable<LocalPerson>.empty();
-        return _people.where(
-          (person) => person.name.toLowerCase().contains(query),
-        );
+        return _people.where((person) =>
+            person.name.toLowerCase().contains(query) ||
+            person.visibleName.toLowerCase().contains(query));
       },
       optionsViewBuilder: (context, onSelected, options) =>
           _personOptionsView(context, onSelected, options),
       onSelected: (person) {
-        controller.text = person.name;
+        controller.text = person.visibleName;
         onPersonChanged(person);
       },
       fieldViewBuilder: (context, fieldController, focusNode, onSubmitted) {
@@ -1496,7 +1780,7 @@ class _TeamsPageState extends State<TeamsPage> {
                 title: Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: person.name),
+                      TextSpan(text: person.visibleName),
                       TextSpan(
                         text: ' ${person.memberNumber}',
                         style: const TextStyle(fontSize: 11),
@@ -1866,8 +2150,7 @@ class _TeamsPageState extends State<TeamsPage> {
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
                   key: const ValueKey('edit-coach-general-info'),
-                  onPressed: () =>
-                      _openCoachGeneralInfo(_selectedCoachPerson!),
+                  onPressed: () => _openCoachGeneralInfo(_selectedCoachPerson!),
                   icon: const Icon(Icons.person_outline),
                   label: const Text('Trainerstammdaten'),
                 ),
@@ -1891,28 +2174,28 @@ class _TeamsPageState extends State<TeamsPage> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.calendar_today),
                 title: Text((_selectedCoachPerson?.birthDate ??
-                      _coachBirthDate) ==
-                    null
+                            _coachBirthDate) ==
+                        null
                     ? 'Nicht angegeben'
-                  : _formatDate(
-                    _selectedCoachPerson?.birthDate ?? _coachBirthDate!)),
+                    : _formatDate(
+                        _selectedCoachPerson?.birthDate ?? _coachBirthDate!)),
                 onTap: _selectedCoachPerson != null
-                  ? () => _openCoachGeneralInfo(_selectedCoachPerson!)
-                  : _editingCoach != null
-                    ? null
-                  : () async {
-                  final date = await showDatePicker(
-                    context: context,
-                    initialDate: _selectedCoachPerson?.birthDate ??
-                      _coachBirthDate ??
-                      DateTime(1980),
-                    firstDate: DateTime(1900),
-                    lastDate: DateTime.now(),
-                  );
-                  if (date != null && mounted) {
-                    setState(() => _coachBirthDate = date);
-                  }
-                },
+                    ? () => _openCoachGeneralInfo(_selectedCoachPerson!)
+                    : _editingCoach != null
+                        ? null
+                        : () async {
+                            final date = await showDatePicker(
+                              context: context,
+                              initialDate: _selectedCoachPerson?.birthDate ??
+                                  _coachBirthDate ??
+                                  DateTime(1980),
+                              firstDate: DateTime(1900),
+                              lastDate: DateTime.now(),
+                            );
+                            if (date != null && mounted) {
+                              setState(() => _coachBirthDate = date);
+                            }
+                          },
               ),
             ),
             const SizedBox(height: 12),

@@ -1188,7 +1188,7 @@ class _TrainingPageState extends State<TrainingPage> {
       ));
       await _peopleRepository.save(_people);
     }
-    setState(() => _guests.add(trimmedName));
+    setState(() => _guests.add(selectedPerson?.visibleName ?? trimmedName));
     _guestNameController.clear();
     await _persistMatrix();
   }
@@ -1965,6 +1965,8 @@ class _TrainingPageState extends State<TrainingPage> {
                                     .cast<LocalPerson?>()
                                     .firstWhere(
                                       (person) =>
+                                          person?.visibleName ==
+                                              _guests[index] ||
                                           person?.name == _guests[index],
                                       orElse: () => null,
                                     )
@@ -1980,19 +1982,23 @@ class _TrainingPageState extends State<TrainingPage> {
                     children: [
                       Expanded(
                         child: Autocomplete<LocalPerson>(
-                          displayStringForOption: (person) => person.name,
+                          displayStringForOption: (person) =>
+                              person.visibleName,
                           optionsBuilder: (value) {
                             final query = value.text.trim().toLowerCase();
                             if (query.isEmpty) {
                               return const Iterable<LocalPerson>.empty();
                             }
                             return _people.where((person) =>
-                                person.name.toLowerCase().contains(query));
+                                person.name.toLowerCase().contains(query) ||
+                                person.visibleName
+                                    .toLowerCase()
+                                    .contains(query));
                           },
                           optionsViewBuilder: (context, onSelected, options) =>
                               _personOptionsView(context, onSelected, options),
                           onSelected: (person) {
-                            _guestNameController.text = person.name;
+                            _guestNameController.text = person.visibleName;
                             unawaited(_addGuest(selectedPerson: person));
                           },
                           fieldViewBuilder:
@@ -2146,7 +2152,7 @@ class _TrainingPageState extends State<TrainingPage> {
                 title: Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: person.name),
+                      TextSpan(text: person.visibleName),
                       TextSpan(
                         text: ' ${person.memberNumber}',
                         style: const TextStyle(fontSize: 11),
