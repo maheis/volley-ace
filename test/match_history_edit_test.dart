@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/analytics/match_stats_page.dart';
+import 'package:volleyace/src/scoreboard/rotation_state.dart';
 
 void main() {
   test('late match end is clamped to five minutes after the last action', () {
@@ -72,6 +73,76 @@ void main() {
     );
   });
 
+  test('rotation reconstruction stops at the selected history event', () {
+    final start = DateTime(2026, 11, 30, 18);
+    final rotation = ScoreboardRotationState(
+      league: 'U18',
+      left: RotationTeamState(
+        name: 'Team Rot',
+        players: [
+          for (var index = 1; index <= 6; index++)
+            RotationPlayer(
+              id: 'match-$index',
+              name: 'Spieler $index',
+              number: index,
+            ),
+        ],
+        positions: [
+          for (var index = 1; index <= 6; index++) 'match-$index',
+        ],
+      ),
+      right: const RotationTeamState(),
+      servingSide: 1,
+    );
+    final point = MatchEvent(
+      id: 1,
+      playerId: 1,
+      playerName: 'Spieler 1',
+      playerNumber: 1,
+      kind: 'point',
+      category: 'Block',
+      occurredAt: start,
+    );
+    final opponentPoint = MatchEvent(
+      id: 2,
+      playerId: null,
+      playerName: 'Gegner',
+      playerNumber: 0,
+      kind: 'error',
+      category: 'Aufschlag',
+      occurredAt: start.add(const Duration(minutes: 1)),
+    );
+    final laterPoint = MatchEvent(
+      id: 3,
+      playerId: 2,
+      playerName: 'Spieler 2',
+      playerNumber: 2,
+      kind: 'point',
+      category: 'Block',
+      occurredAt: start.add(const Duration(minutes: 2)),
+    );
+    final match = MatchGame(
+      id: 2,
+      createdAt: start,
+      location: 'Halle',
+      opponentTeam: 'Team Blau',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      rotationSetup: rotation,
+      players: const [],
+      events: [laterPoint, point, opponentPoint],
+    );
+
+    expect(rotationAtMatchEvent(match, point)!.left.positions.first, 'match-2');
+    expect(rotationAtMatchEvent(match, opponentPoint)!.left.positions.first,
+        'match-2');
+    expect(rotationAtMatchEvent(match, laterPoint)!.left.positions.first,
+        'match-3');
+    expect(rotationAtMatchEvent(match, laterPoint)!.left.players.first.name,
+        'Spieler 1');
+  });
+
   testWidgets('history edits match-end and non-scoring event timestamps',
       (tester) async {
     final database = await databaseFactoryMemory.openDatabase('history-edit');
@@ -85,7 +156,33 @@ void main() {
       matchDateTime: start,
       matchTag: '',
       matchType: 'Liga',
-      players: const [],
+      rotationSetup: ScoreboardRotationState(
+        league: 'U18',
+        left: RotationTeamState(
+          name: 'Team Rot',
+          players: [
+            for (var index = 1; index <= 6; index++)
+              RotationPlayer(
+                id: 'match-$index',
+                name: 'Spieler $index',
+                number: index,
+              ),
+          ],
+          positions: [
+            for (var index = 1; index <= 6; index++) 'match-$index',
+          ],
+        ),
+        right: const RotationTeamState(),
+        servingSide: 1,
+      ),
+      players: const [
+        MatchPlayer(id: 1, name: 'Spieler 1', number: 1),
+        MatchPlayer(id: 2, name: 'Spieler 2', number: 2),
+        MatchPlayer(id: 3, name: 'Spieler 3', number: 3),
+        MatchPlayer(id: 4, name: 'Spieler 4', number: 4),
+        MatchPlayer(id: 5, name: 'Spieler 5', number: 5),
+        MatchPlayer(id: 6, name: 'Spieler 6', number: 6),
+      ],
       events: [
         MatchEvent(
           id: 1,
@@ -131,6 +228,21 @@ void main() {
     }
     await tester.tap(find.byKey(const ValueKey('match-history-appbar-button')));
     for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    for (final eventId in [1, 2, 3]) {
+      expect(find.byKey(ValueKey('view-match-event-lineup-$eventId')),
+          findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('view-match-event-lineup-1')));
+    for (var frame = 0; frame < 3; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Aufstellung zu diesem Zeitpunkt'), findsOneWidget);
+    expect(find.text('Spieler 2'), findsWidgets);
+    await tester.tap(find.byTooltip('Schließen'));
+    for (var frame = 0; frame < 2; frame++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 

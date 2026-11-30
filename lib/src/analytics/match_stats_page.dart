@@ -1488,6 +1488,23 @@ ScoreboardRotationState? rotationAfterMatchEvents(MatchGame match) {
   return rotation;
 }
 
+ScoreboardRotationState? rotationAtMatchEvent(
+  MatchGame match,
+  MatchEvent targetEvent,
+) {
+  if (match.rotationSetup == null) return null;
+  final events = List<MatchEvent>.from(match.events)
+    ..sort((first, second) {
+      final timeOrder = first.occurredAt.compareTo(second.occurredAt);
+      return timeOrder != 0 ? timeOrder : first.id.compareTo(second.id);
+    });
+  final targetIndex = events.indexWhere((event) => event.id == targetEvent.id);
+  if (targetIndex < 0) return null;
+  return rotationAfterMatchEvents(
+    match.copyWith(events: events.take(targetIndex + 1).toList()),
+  );
+}
+
 int startingServeSideForMatch(MatchGame match) {
   final rotation = rotationAfterMatchEvents(match);
   if (rotation != null) return rotation.servingSide;
@@ -6541,6 +6558,9 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
     }
   }
 
+  String _formatHistoryDateTime(DateTime value) =>
+      '${value.day.toString().padLeft(2, '0')}.${value.month.toString().padLeft(2, '0')}.${value.year} ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
   List<_HistoryEntry> _filterEntries(List<_HistoryEntry> entries) {
     final query = _filter.trim().toLowerCase();
     if (query.isEmpty) return entries;
@@ -6658,6 +6678,48 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
     setState(() => _match = updated);
   }
 
+  Future<void> _showLineupAtEvent(MatchEvent event) async {
+    final rotation = rotationAtMatchEvent(_match, event);
+    if (rotation == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final width = MediaQuery.sizeOf(dialogContext).width;
+        final height = MediaQuery.sizeOf(dialogContext).height;
+        return Dialog(
+          child: SizedBox(
+            width: math.min(540, width * 0.9),
+            height: math.min(650, height * 0.85),
+            child: Column(
+              children: [
+                ListTile(
+                  title: const Text('Aufstellung zu diesem Zeitpunkt'),
+                  subtitle: Text(
+                    '${_formatHistoryDateTime(event.occurredAt)} · ${_kindGroup(event)}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Schließen',
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: MatchRotationView(
+                      rotation: rotation,
+                      teamName: rotation.left.name,
+                      showOnLeft: _match.rotationIsOnLeft,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
     _filterController.dispose();
@@ -6741,6 +6803,9 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
                       entries: visibleEntries,
                       onEdit: _editEvent,
                       onDelete: _deleteEvent,
+                      onViewLineup: _match.rotationSetup == null
+                          ? null
+                          : _showLineupAtEvent,
                     ),
                 ],
               ),
@@ -6754,11 +6819,13 @@ class _MatchHistoryTimeline extends StatelessWidget {
     required this.entries,
     required this.onEdit,
     required this.onDelete,
+    required this.onViewLineup,
   });
 
   final List<_HistoryEntry> entries;
   final ValueChanged<MatchEvent> onEdit;
   final ValueChanged<MatchEvent> onDelete;
+  final ValueChanged<MatchEvent>? onViewLineup;
 
   String _formatTimestamp(DateTime value) {
     final day = value.day.toString().padLeft(2, '0');
@@ -6795,6 +6862,9 @@ class _MatchHistoryTimeline extends StatelessWidget {
             kindLabel: _kindLabel,
             onEdit: () => onEdit(entries[index].event),
             onDelete: () => onDelete(entries[index].event),
+            onViewLineup: onViewLineup == null
+                ? null
+                : () => onViewLineup!(entries[index].event),
           ),
       ],
     );
@@ -7056,6 +7126,7 @@ class _HistoryTimelineRow extends StatelessWidget {
     required this.kindLabel,
     required this.onEdit,
     required this.onDelete,
+    required this.onViewLineup,
   });
 
   final _HistoryEntry entry;
@@ -7065,6 +7136,7 @@ class _HistoryTimelineRow extends StatelessWidget {
   final String Function(MatchEvent) kindLabel;
   final VoidCallback? onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onViewLineup;
 
   @override
   Widget build(BuildContext context) {
@@ -7169,6 +7241,15 @@ class _HistoryTimelineRow extends StatelessWidget {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                          if (onViewLineup != null)
+                            IconButton(
+                              key: ValueKey(
+                                  'view-match-event-lineup-${event.id}'),
+                              tooltip: 'Aufstellung zu diesem Zeitpunkt',
+                              onPressed: onViewLineup,
+                              icon:
+                                  const Icon(Icons.groups_2_outlined, size: 20),
+                            ),
                           if (onEdit != null)
                             IconButton(
                               key: ValueKey('edit-match-event-${event.id}'),
