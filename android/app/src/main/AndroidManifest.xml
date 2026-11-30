@@ -14,12 +14,12 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:mimeType="application/vnd.volleyace"/>
+                <data android:mimeType="application/vnd.volleyace" android:pathSuffix=".vace"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\.vace"/>
+                <data android:scheme="content" android:mimeType="*/*" android:pathSuffix=".vace"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

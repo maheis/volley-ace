@@ -322,7 +322,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] nur eine feldseite bei der startaufstellung anzeigen und man soll wählen können rechts/links (genauso wie auf der punkterwerte seite)
 - [x] Der Punktewertungbaum reagiert nun nicht mehr mit "Hauptkategorie -> Spieler -> Unterkategorie" wie zuvor, sondern muss angepasst werden.
 - [x] Punktestatistik 0 P - 1 F soll P grün und F rot
-- [ ] .odt wird am handy von volleyace gekarpert, soll aber nur seine eigene dateiendung verknüpfen (.vace)
+- [x] .odt wird am handy von volleyace gekarpert, soll aber nur seine eigene dateiendung verknüpfen (.vace)
 
 ## Linux-Installation
 
