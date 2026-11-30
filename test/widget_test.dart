@@ -337,30 +337,26 @@ void main() {
     final fourPlayerPositions = rotationCourtPositions('U14');
     expect(fourPlayerPositions.map((position) => position.depth), [
       0.22,
+      0.38,
       0.76,
-      0.22,
-      0.22,
+      0.38,
     ]);
     expect(fourPlayerPositions.map((position) => position.lateral), [
+      0.5,
       0.82,
       0.5,
       0.18,
-      0.5,
     ]);
-    expect(fourPlayerPositions[3].backOffsetPixels, 3);
-    const courtWidth = 420.0;
     final leftPositionFour = rotationCourtScreenPosition(
       fourPlayerPositions[3],
       showOnLeft: true,
-      courtWidth: courtWidth,
     );
     final rightPositionFour = rotationCourtScreenPosition(
       fourPlayerPositions[3],
       showOnLeft: false,
-      courtWidth: courtWidth,
     );
-    expect((0.22 - leftPositionFour.x) * courtWidth, closeTo(3, 0.001));
-    expect((rightPositionFour.x - 0.78) * courtWidth, closeTo(3, 0.001));
+    expect(leftPositionFour.x, closeTo(0.38, 0.001));
+    expect(rightPositionFour.x, closeTo(0.62, 0.001));
 
     final sixPlayerPositions = rotationCourtPositions('Damen');
     expect(sixPlayerPositions.map((position) => position.depth), [

@@ -3,19 +3,39 @@ import 'package:volleyace/src/scoreboard/scoreboard_state.dart';
 import 'package:volleyace/src/scoreboard/rotation_state.dart';
 
 void main() {
-  test('U14 and U15 four-player court positions use center-back position 1',
-      () {
+  test('U14 and U15 four-player positions match their court zones', () {
     for (final league in const ['U14', 'U15']) {
       final positions = rotationCourtPositions(league);
       expect(positions, hasLength(4));
       expect(positions[0].lateral, 0.5);
-      expect(positions[0].depth, 0.76);
+      expect(positions[0].depth, 0.22);
       expect(positions[1].lateral, 0.82);
-      expect(positions[1].depth, 0.62);
+      expect(positions[1].depth, 0.38);
       expect(positions[2].lateral, 0.5);
-      expect(positions[2].depth, 0.22);
+      expect(positions[2].depth, 0.76);
       expect(positions[3].lateral, 0.18);
-      expect(positions[3].depth, 0.62);
+
+      final leftSidePositionOne = rotationCourtScreenPosition(
+        positions[0],
+        showOnLeft: true,
+      );
+      final leftSidePositionThree = rotationCourtScreenPosition(
+        positions[2],
+        showOnLeft: true,
+      );
+      final rightSidePositionOne = rotationCourtScreenPosition(
+        positions[0],
+        showOnLeft: false,
+      );
+      final rightSidePositionThree = rotationCourtScreenPosition(
+        positions[2],
+        showOnLeft: false,
+      );
+
+      expect(leftSidePositionOne.x, lessThan(0.5));
+      expect(leftSidePositionThree.x, greaterThan(0.5));
+      expect(rightSidePositionOne.x, greaterThan(0.5));
+      expect(rightSidePositionThree.x, lessThan(0.5));
     }
   });
 

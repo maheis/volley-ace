@@ -58,14 +58,10 @@ List<RotationCourtPosition> rotationCourtPositions(String league) {
       ];
     case 4:
       return const [
-        // U14/U15: position 1 is center-back, not on an outer lane.
-        RotationCourtPosition(position: 0, depth: 0.76, lateral: 0.5),
-        // Position 2 is right-back, slightly toward the net.
-        RotationCourtPosition(position: 1, depth: 0.62, lateral: 0.82),
-        // Position 3 is center-front at the net.
-        RotationCourtPosition(position: 2, depth: 0.22, lateral: 0.5),
-        // Position 4 is left-back, slightly toward the net.
-        RotationCourtPosition(position: 3, depth: 0.62, lateral: 0.18),
+        RotationCourtPosition(position: 0, depth: 0.22, lateral: 0.5),
+        RotationCourtPosition(position: 1, depth: 0.38, lateral: 0.82),
+        RotationCourtPosition(position: 2, depth: 0.76, lateral: 0.5),
+        RotationCourtPosition(position: 3, depth: 0.38, lateral: 0.18),
       ];
     default:
       return const [

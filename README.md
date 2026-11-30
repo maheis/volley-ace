@@ -313,13 +313,15 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
         2 rechts hinten (leicht nach vorne versetzt)
         3 vorne mitte am netz
         4 links hinten (leicht nach vorne versetzt)
-- [x] schnell- bzw. vereinfachtestatistik während dem spiel aufrufen um zu prüfen wer grade probleme hat und ggf. gewechselt werden sollte
+- [x] schnell bzw. vereinfachtestatistik während dem spiel aufrufen um zu prüfen wer grade probleme hat und ggf. gewechselt werden sollte
 - [x] spielrotation per D&D
 - [x] aufstellungsänderungen bei satzwechsel muss auch spieler anbieten, die nicht auf der bank sitzen
-- [x] beim satz start fragen wer hat aufschlag
+- [ ] beim satz start fragen wer hat aufschlag
 - [x] auszeit zurücksetzten bei satz ende
 - [x] einträge im verlauf löschbar machen
 - [x] nur eine feldseite bei der startaufstellung anzeigen und man soll wählen können rechts/links (genauso wie auf der punkterwerte seite)
+- [ ] Der Punktewertungbaum reagiert nun nicht mehr mit "Hauptkategorie -> Spieler -> Unterkategorie" wie zuvor, sondern muss angepasst werden.
+- [ ] Punktestatistik 0 P - 1 F soll P grün und F rot
 
 ## Linux-Installation
 
