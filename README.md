@@ -329,9 +329,10 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] "Rot" bei Aufschlag Auswahl durch "Gegner" ersetzten
 - [x] Anzeigenamen für Spieler/Trainer unabhängig vom ursprünglichen Namen speichern; standardmäßig den Namen übernehmen und überall verwenden.
 - [x] "ohne Stichaktuelle punktewertung klappertwort" auf der kachel in der punktewertung rausnehmen.
-- [ ] aktuelle punktewertung klappert
+- [x] aktuelle punktewertung klappert
 - [x] wenn spieler geändert, aber nicht gespeichert soll ein dialog kommen
-- [ ] editieren von "spielende" soll im verlauf möglich sein, datum zeit soll editiert werden können
+- [x] Spielende und andere nicht spielbezogene Einträge im Verlauf bearbeiten; Datum und Uhrzeit anpassen
+- [x] Bei verspätetem Spielende den Zeitstempel auf fünf Minuten nach der letzten erfassten Spielaktion begrenzen
 
 ## Linux-Installation
 

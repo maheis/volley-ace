@@ -118,6 +118,7 @@ class MatchEvent {
     int? playerNumber,
     String? kind,
     String? category,
+    DateTime? occurredAt,
     List<int>? playerIds,
     int? replacedPlayerId,
     bool clearReplacedPlayerId = false,
@@ -131,7 +132,7 @@ class MatchEvent {
         playerNumber: playerNumber ?? this.playerNumber,
         kind: kind ?? this.kind,
         category: category ?? this.category,
-        occurredAt: occurredAt,
+        occurredAt: occurredAt ?? this.occurredAt,
         rotationPosition: rotationPosition,
         playerIds: playerIds ?? this.playerIds,
         replacedPlayerId: clearReplacedPlayerId
@@ -640,6 +641,29 @@ MatchGame recordMatchEvent(MatchGame match, MatchEvent event,
 
 bool matchIsEnded(MatchGame match) =>
     match.events.any((event) => event.kind == 'match_end');
+
+DateTime matchEndOccurredAt(MatchGame match, DateTime requestedAt) {
+  final lastAction = lastMatchActionEvent(match);
+  if (lastAction == null) return requestedAt;
+  final latestReasonableEnd =
+      lastAction.occurredAt.add(const Duration(minutes: 5));
+  return requestedAt.isAfter(latestReasonableEnd)
+      ? latestReasonableEnd
+      : requestedAt;
+}
+
+DateTime updateMatchEventDateTime(
+  DateTime current, {
+  DateTime? date,
+  TimeOfDay? time,
+}) =>
+    DateTime(
+      date?.year ?? current.year,
+      date?.month ?? current.month,
+      date?.day ?? current.day,
+      time?.hour ?? current.hour,
+      time?.minute ?? current.minute,
+    );
 
 int nextMatchEventId(MatchGame match) {
   var maximumId = 0;
@@ -2985,7 +3009,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
       playerNumber: 0,
       kind: 'match_end',
       category: 'Manuell',
-      occurredAt: DateTime.now(),
+      occurredAt: matchEndOccurredAt(match, DateTime.now()),
     );
     _replaceMatch(recordMatchEvent(match, event));
   }
@@ -6769,10 +6793,7 @@ class _MatchHistoryTimeline extends StatelessWidget {
             lineColor: lineColor,
             formatTimestamp: _formatTimestamp,
             kindLabel: _kindLabel,
-            onEdit: entries[index].event.kind == 'point' ||
-                    entries[index].event.kind == 'error'
-                ? () => onEdit(entries[index].event)
-                : null,
+            onEdit: () => onEdit(entries[index].event),
             onDelete: () => onDelete(entries[index].event),
           ),
       ],
@@ -6796,8 +6817,42 @@ class _EditMatchEventDialog extends StatefulWidget {
 class _EditMatchEventDialogState extends State<_EditMatchEventDialog> {
   late String _kind = widget.event.kind;
   late String _selectedScorer = _initialScorerKey(widget.event);
+  late DateTime _occurredAt = widget.event.occurredAt;
   late final TextEditingController _categoryController =
       TextEditingController(text: widget.event.category);
+
+  bool get _isScoringEvent =>
+      widget.event.kind == 'point' || widget.event.kind == 'error';
+
+  String get _formattedDate =>
+      '${_occurredAt.day.toString().padLeft(2, '0')}.${_occurredAt.month.toString().padLeft(2, '0')}.${_occurredAt.year}';
+
+  String get _formattedTime =>
+      '${_occurredAt.hour.toString().padLeft(2, '0')}:${_occurredAt.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _pickDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _occurredAt,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _occurredAt = updateMatchEventDateTime(_occurredAt, date: selected);
+    });
+  }
+
+  Future<void> _pickTime() async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_occurredAt),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      _occurredAt = updateMatchEventDateTime(_occurredAt, time: selected);
+    });
+  }
 
   String _initialScorerKey(MatchEvent event) {
     if (event.playerId == _unknownScorerId) return 'unknown';
@@ -6811,6 +6866,14 @@ class _EditMatchEventDialogState extends State<_EditMatchEventDialog> {
   }
 
   void _save() {
+    final category = _categoryController.text.trim();
+    if (!_isScoringEvent) {
+      Navigator.of(context).pop(widget.event.copyWith(
+        category: category,
+        occurredAt: _occurredAt,
+      ));
+      return;
+    }
     final scorerKey = _selectedScorer;
     final MatchEvent updated;
     if (scorerKey == 'unknown') {
@@ -6820,7 +6883,8 @@ class _EditMatchEventDialogState extends State<_EditMatchEventDialog> {
         playerName: 'Unbekannt',
         playerNumber: 0,
         kind: _kind,
-        category: _categoryController.text.trim(),
+        category: category,
+        occurredAt: _occurredAt,
       );
     } else if (scorerKey == 'team') {
       updated = widget.event.copyWith(
@@ -6829,7 +6893,8 @@ class _EditMatchEventDialogState extends State<_EditMatchEventDialog> {
         playerName: 'Mannschaft',
         playerNumber: 0,
         kind: _kind,
-        category: _categoryController.text.trim(),
+        category: category,
+        occurredAt: _occurredAt,
       );
     } else if (scorerKey == 'opponent') {
       updated = widget.event.copyWith(
@@ -6838,7 +6903,8 @@ class _EditMatchEventDialogState extends State<_EditMatchEventDialog> {
         playerName: 'Gegner',
         playerNumber: 0,
         kind: _kind,
-        category: _categoryController.text.trim(),
+        category: category,
+        occurredAt: _occurredAt,
       );
     } else {
       final playerId = int.tryParse(scorerKey.substring('player:'.length));
@@ -6853,7 +6919,8 @@ class _EditMatchEventDialogState extends State<_EditMatchEventDialog> {
         playerName: player.name,
         playerNumber: player.number,
         kind: _kind,
-        category: _categoryController.text.trim(),
+        category: category,
+        occurredAt: _occurredAt,
       );
     }
     Navigator.of(context).pop(updated);
@@ -6869,51 +6936,73 @@ class _EditMatchEventDialogState extends State<_EditMatchEventDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Statistik bearbeiten'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DropdownButtonFormField<String>(
-            initialValue: _kind,
-            decoration: const InputDecoration(labelText: 'Wertung'),
-            items: const [
-              DropdownMenuItem(value: 'point', child: Text('Punkt')),
-              DropdownMenuItem(value: 'error', child: Text('Fehler')),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _kind = value);
-            },
-          ),
-          TextField(
-            controller: _categoryController,
-            decoration: const InputDecoration(labelText: 'Kategorie'),
-          ),
-          DropdownButtonFormField<String>(
-            initialValue: _selectedScorer,
-            decoration: const InputDecoration(labelText: 'Scorer'),
-            items: [
-              for (final player in widget.players)
-                DropdownMenuItem(
-                  value: 'player:${player.id}',
-                  child: Text('${player.name} · ${player.number}'),
-                ),
-              const DropdownMenuItem(
-                value: 'unknown',
-                child: Text('Unbekannt'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_isScoringEvent)
+              DropdownButtonFormField<String>(
+                initialValue: _kind,
+                decoration: const InputDecoration(labelText: 'Wertung'),
+                items: const [
+                  DropdownMenuItem(value: 'point', child: Text('Punkt')),
+                  DropdownMenuItem(value: 'error', child: Text('Fehler')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _kind = value);
+                },
               ),
-              const DropdownMenuItem(
-                value: 'team',
-                child: Text('Mannschaft'),
+            TextField(
+              key: const ValueKey('match-event-description-input'),
+              controller: _categoryController,
+              decoration: InputDecoration(
+                labelText: _isScoringEvent ? 'Kategorie' : 'Beschreibung',
               ),
-              const DropdownMenuItem(
-                value: 'opponent',
-                child: Text('Gegner'),
+            ),
+            if (_isScoringEvent)
+              DropdownButtonFormField<String>(
+                initialValue: _selectedScorer,
+                decoration: const InputDecoration(labelText: 'Scorer'),
+                items: [
+                  for (final player in widget.players)
+                    DropdownMenuItem(
+                      value: 'player:${player.id}',
+                      child: Text('${player.name} · ${player.number}'),
+                    ),
+                  const DropdownMenuItem(
+                    value: 'unknown',
+                    child: Text('Unbekannt'),
+                  ),
+                  const DropdownMenuItem(
+                    value: 'team',
+                    child: Text('Mannschaft'),
+                  ),
+                  const DropdownMenuItem(
+                    value: 'opponent',
+                    child: Text('Gegner'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _selectedScorer = value);
+                },
               ),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _selectedScorer = value);
-            },
-          ),
-        ],
+            const SizedBox(height: 8),
+            ListTile(
+              key: const ValueKey('match-event-date-input'),
+              leading: const Icon(Icons.calendar_today),
+              title: const Text('Datum'),
+              subtitle: Text(_formattedDate),
+              onTap: _pickDate,
+            ),
+            ListTile(
+              key: const ValueKey('match-event-time-input'),
+              leading: const Icon(Icons.access_time),
+              title: const Text('Uhrzeit'),
+              subtitle: Text(_formattedTime),
+              onTap: _pickTime,
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
