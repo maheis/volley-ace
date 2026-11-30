@@ -5,6 +5,16 @@ import 'package:volleyace/src/analytics/match_stats_page.dart';
 import 'package:volleyace/src/scoreboard/rotation_state.dart';
 
 void main() {
+  test('voice point commands require exact red or blue phrases', () {
+    expect(parseVoicePointCommand('Punkt Rot'), VoicePointSide.red);
+    expect(parseVoicePointCommand('punkt blau'), VoicePointSide.blue);
+    expect(parseVoicePointCommand('Punkt Grün'), isNull);
+    expect(parseVoicePointCommand('Punkt'), isNull);
+    expect(parseVoicePointCommand('Punkt Rot bitte'), isNull);
+    expect(parseVoicePointCommand('Punkt Blau und weiter'), isNull);
+    expect(parseVoicePointCommand('Punkt Rot', confidence: 0.64), isNull);
+  });
+
   test('late match end is clamped to five minutes after the last action', () {
     final start = DateTime(2026, 11, 30, 18);
     final match = MatchGame(

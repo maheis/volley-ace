@@ -28,7 +28,12 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [ ] Einladung in ein Team
   - [ ] Mitglieder
   - [ ] Trainer
-- [ ] Sprachsteuerung (insbesondere für die Punktetafel)
+- [x] Sprachsteuerung für die Punktetafel auf Android
+  - [x] dauerhaftes Zuhören mit Sprachsteuerung ein/ausschalten
+  - [x] Befehle „Punkt Rot“ und „Punkt Blau“ ohne freie Punkteingabe
+  - [x] Mindestkonfidenz, Erkennungs-Pause und Visualisierung
+  - [x] System-Bestätigungston und Haptik bei gebuchtem Punkt
+  - [x] Rückgängig ausschließlich über die Bildschirmbedienung
 - [x] Bildschirm aktiv lassen
 - [ ] Resposives Design
 
@@ -284,7 +289,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] Punkte als Punktetafel groß machen; Hochformat öffnet eine querformatige Darstellung, erneuter Tip schließt sie wieder.
 - [x] Aufstellung zum Zeitpunkt des Eintrags für jeden Verlaufseintrag aufrufbar
 - [x] Satzstart und Satzende im Verlauf aufnehmen
-- [ ]
+- [ ] punktetafel mit soundboard und teams anfeuern oder sprüche drücken!
 
 ## Linux-Installation
 

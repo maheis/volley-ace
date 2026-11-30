@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sembast/sembast.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
 
 import '../backup/app_backup_service.dart';
 import '../scoreboard/rotation_state.dart';
@@ -1622,6 +1625,22 @@ class MatchStatsState {
   }
 }
 
+enum VoicePointSide { red, blue }
+
+VoicePointSide? parseVoicePointCommand(String text, {double confidence = 1}) {
+  if (confidence < 0.65) return null;
+  final normalized = text
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-zäöüß ]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (normalized == 'punkt rot') return VoicePointSide.red;
+  if (normalized == 'punkt blau' || normalized == 'punkt blue') {
+    return VoicePointSide.blue;
+  }
+  return null;
+}
+
 const String _timeoutKind = 'timeout';
 const String _manualSetEndKind = 'manual_set_end';
 const String _setStartKind = 'set_start';
@@ -2154,6 +2173,14 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   String _matchFilter = '';
   bool _isLoaded = false;
   bool _largeScoreVisible = false;
+  bool _voiceControlEnabled = false;
+  bool _voiceControlAvailable = false;
+  bool _voiceListening = false;
+  String _voiceFeedback = '';
+  Timer? _voiceFeedbackTimer;
+  Timer? _voiceRestartTimer;
+  DateTime? _lastVoiceCommandAt;
+  final SpeechToText _speechToText = SpeechToText();
   int _nextMatchId = 1;
 
   final TextEditingController _playerNameController = TextEditingController();
@@ -2177,10 +2204,154 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   @override
   void initState() {
     super.initState();
+    unawaited(_initializeVoiceControl());
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
     unawaited(_load());
+  }
+
+  Future<void> _initializeVoiceControl() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final available = await _speechToText.initialize(
+      onStatus: _onVoiceStatus,
+      onError: _onVoiceError,
+      debugLogging: false,
+    );
+    if (!mounted) return;
+    setState(() => _voiceControlAvailable = available);
+  }
+
+  void _onVoiceStatus(String status) {
+    if (!mounted) return;
+    setState(() => _voiceListening = status == SpeechToText.listeningStatus);
+    if (_voiceControlEnabled && status != SpeechToText.listeningStatus) {
+      _scheduleVoiceRestart();
+    }
+  }
+
+  void _onVoiceError(dynamic error) {
+    if (!mounted) return;
+    setState(() {
+      _voiceListening = false;
+      _voiceFeedback = 'Sprachsteuerung nicht verfügbar';
+    });
+    _voiceFeedbackTimer?.cancel();
+    _voiceFeedbackTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _voiceFeedback = '');
+    });
+  }
+
+  void _scheduleVoiceRestart() {
+    _voiceRestartTimer?.cancel();
+    _voiceRestartTimer = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted || !_voiceControlEnabled || _speechToText.isListening) {
+        return;
+      }
+      unawaited(_startVoiceListening());
+    });
+  }
+
+  Future<void> _toggleVoiceControl(MatchGame match) async {
+    if (!_voiceControlAvailable) {
+      setState(() => _voiceFeedback = 'Sprachsteuerung wird gestartet…');
+      await _initializeVoiceControl();
+    }
+    if (!_voiceControlAvailable) {
+      if (mounted) {
+        setState(() => _voiceFeedback = 'Sprachsteuerung nicht verfügbar');
+      }
+      return;
+    }
+
+    if (_voiceControlEnabled) {
+      _voiceControlEnabled = false;
+      _voiceRestartTimer?.cancel();
+      await _speechToText.stop();
+      if (mounted) {
+        setState(() {
+          _voiceListening = false;
+          _voiceFeedback = 'Sprachsteuerung aus';
+        });
+      }
+      return;
+    }
+
+    _voiceControlEnabled = true;
+    if (mounted) {
+      setState(() {
+        _voiceFeedback = 'Sprachsteuerung ein';
+      });
+    }
+    await _startVoiceListening();
+  }
+
+  Future<void> _startVoiceListening() async {
+    if (!_voiceControlEnabled ||
+        !_voiceControlAvailable ||
+        _speechToText.isListening) {
+      return;
+    }
+    await _speechToText.listen(
+      listenOptions: SpeechListenOptions(
+        partialResults: true,
+        onDevice: false,
+        listenMode: ListenMode.confirmation,
+        cancelOnError: false,
+        pauseFor: const Duration(seconds: 2),
+        listenFor: const Duration(minutes: 5),
+        localeId: 'de_DE',
+      ),
+      onResult: _onVoiceResult,
+      onSoundLevelChange: null,
+    );
+  }
+
+  void _onVoiceResult(SpeechRecognitionResult result) {
+    if (!_voiceControlEnabled || !result.finalResult) return;
+    final side = parseVoicePointCommand(
+      result.recognizedWords,
+      confidence: result.confidence,
+    );
+    if (side == null) return;
+
+    final now = DateTime.now();
+    if (_lastVoiceCommandAt != null &&
+        now.difference(_lastVoiceCommandAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastVoiceCommandAt = now;
+
+    final match = _selectedMatch;
+    if (match == null || matchIsEnded(match)) return;
+    if (side == VoicePointSide.red) {
+      _createVoicePoint(match, isOwnPoint: true);
+    } else {
+      _createVoicePoint(match, isOwnPoint: false);
+    }
+  }
+
+  void _createVoicePoint(MatchGame match, {required bool isOwnPoint}) {
+    final event = MatchEvent(
+      id: nextMatchEventId(match),
+      playerId: isOwnPoint ? _teamScorerId : null,
+      playerIds: isOwnPoint ? const <int>[_teamScorerId] : const <int>[],
+      playerName: isOwnPoint ? 'Mannschaft' : 'Gegner',
+      playerNumber: 0,
+      kind: isOwnPoint ? 'point' : 'error',
+      category: 'Sprachsteuerung',
+      occurredAt: DateTime.now(),
+    );
+    _replaceMatch(recordMatchEvent(match, event));
+
+    final label = isOwnPoint ? 'Punkt Rot gebucht' : 'Punkt Blau gebucht';
+    unawaited(HapticFeedback.heavyImpact());
+    unawaited(SystemSound.play(SystemSoundType.alert));
+    setState(() => _voiceFeedback = label);
+    _voiceFeedbackTimer?.cancel();
+    _voiceFeedbackTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _voiceFeedback = '');
+    });
   }
 
   Future<void> _load() async {
@@ -2318,6 +2489,11 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
       _opponentController.text = match.opponentTeam;
       _matchTagController.text = match.matchTag;
       _matchReportController.text = match.matchReport;
+    }
+    if (_voiceControlEnabled) {
+      _voiceControlEnabled = false;
+      _voiceRestartTimer?.cancel();
+      unawaited(_speechToText.stop());
     }
     setState(() {
       _selectedMatchIds.clear();
@@ -4581,6 +4757,19 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
           onPressed: () => _showMatchDetail(match.id),
         ),
         actions: [
+          if (defaultTargetPlatform == TargetPlatform.android)
+            TextButton.icon(
+              key: const ValueKey('toggle-voice-control'),
+              onPressed: () => _toggleVoiceControl(match),
+              icon: Icon(
+                _voiceControlEnabled ? Icons.mic : Icons.mic_off,
+              ),
+              label: Text(
+                _voiceControlEnabled
+                    ? 'Sprachsteuerung aus'
+                    : 'Sprachsteuerung ein',
+              ),
+            ),
           IconButton(
             key: const ValueKey('quick-match-stats-button'),
             tooltip: 'Schnellstatistik',
@@ -4658,6 +4847,28 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_voiceFeedback.isNotEmpty)
+                Padding(
+                  key: const ValueKey('voice-feedback'),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Card(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    child: ListTile(
+                      leading: Icon(
+                        _voiceListening
+                            ? Icons.record_voice_over
+                            : Icons.mic_off,
+                      ),
+                      title: Text(
+                        _voiceFeedback,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      trailing: Text(
+                        _voiceListening ? 'Hört zu' : 'Bereit',
+                      ),
+                    ),
+                  ),
+                ),
               if (isMatchEnded)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 12),
@@ -5503,6 +5714,10 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
 
   @override
   void dispose() {
+    _voiceControlEnabled = false;
+    _voiceRestartTimer?.cancel();
+    _voiceFeedbackTimer?.cancel();
+    unawaited(_speechToText.cancel());
     _clockTimer?.cancel();
     _scoringSelectionTimer?.cancel();
     _scoringProgressTimer?.cancel();
