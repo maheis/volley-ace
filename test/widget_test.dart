@@ -1952,13 +1952,13 @@ void main() {
       find.byKey(const ValueKey('select-category-Aufschlag')),
     );
     await _pumpUi(tester);
-    await tester.tap(
-      find.byKey(const ValueKey('select-category-Aufschlag-Ass')),
-    );
-    await _pumpUi(tester);
     expect(
         find.byKey(const ValueKey('serving-player-highlight')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('select-player-1')));
+    await _pumpUi(tester);
+    await tester.tap(
+      find.byKey(const ValueKey('select-category-Aufschlag-Ass')),
+    );
     await _pumpUi(tester);
 
     await tester.tap(find.byKey(const ValueKey('add-timeline-note')));
@@ -2022,11 +2022,11 @@ void main() {
       find.byKey(const ValueKey('select-category-Annahme')),
     );
     await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-player-1')));
+    await _pumpUi(tester);
     await tester.tap(
       find.byKey(const ValueKey('select-category-Annahme-Zugeschaut')),
     );
-    await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-player-1')));
     await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('quick-match-stats-button')));
     await _pumpUi(tester);
@@ -2043,13 +2043,13 @@ void main() {
       find.byKey(const ValueKey('select-category-Annahme')),
     );
     await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
+    await _pumpUi(tester);
     await tester.tap(
       find.byKey(
         const ValueKey('select-category-Annahme-Absprache'),
       ),
     );
-    await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
     await _pumpUi(tester);
 
     await tester.tap(find.byKey(const ValueKey('record-point-button')));
@@ -2084,13 +2084,13 @@ void main() {
     await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('select-category-Aufschlag')));
     await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
+    await _pumpUi(tester);
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
     await _pumpUi(tester);
     await tester.tap(
       find.byKey(const ValueKey('select-category-Aufschlag-Sonstiges')),
     );
-    await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
     await _pumpUi(tester);
     expect(find.text('Sonstiges beschreiben'), findsOneWidget);
     await tester.enterText(
@@ -2102,6 +2102,8 @@ void main() {
     await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('select-category-Zuspiel')));
     await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
+    await _pumpUi(tester);
     expect(find.byKey(const ValueKey('select-category-Zuspiel-Absprache')),
         findsOneWidget);
     expect(
@@ -2111,8 +2113,6 @@ void main() {
         findsOneWidget);
     await tester.tap(
         find.byKey(const ValueKey('select-category-Zuspiel-Oberes Zuspiel')));
-    await _pumpUi(tester);
-    await tester.tap(find.byKey(const ValueKey('select-scorer-team')));
     await _pumpUi(tester);
 
     final finishSet = find.byKey(const ValueKey('finish-set-button'));
@@ -2452,7 +2452,9 @@ void main() {
     expect(find.text('PDF-Layout'), findsNothing);
   });
 
-  testWidgets('Point scoring can record opponent error without player', (
+  testWidgets(
+      'Point scoring can choose opponent-error subcategory without player credit',
+      (
     WidgetTester tester,
   ) async {
     final database = await databaseFactoryMemory.openDatabase('test5.db');
@@ -2470,13 +2472,27 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('record-point-button')));
     await _pumpUi(tester);
-    await tester.drag(find.byType(Scrollable).last, const Offset(0, -600));
+    expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
     await _pumpUi(tester);
-    await tester
-        .tap(find.byKey(const ValueKey('select-category-Gegnerfehler')));
+    final opponentErrorCategory =
+        find.byKey(const ValueKey('select-category-Gegnerfehler'));
+    await tester.scrollUntilVisible(
+      opponentErrorCategory,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(opponentErrorCategory);
     await _pumpUi(tester);
-
     expect(find.byKey(const ValueKey('select-player-1')), findsNothing);
+    expect(find.byKey(const ValueKey('select-scorer-unknown')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-unknown')));
+    await _pumpUi(tester);
+    expect(
+      find.byKey(
+          const ValueKey('select-category-Gegnerfehler-Aufschlagfehler')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byIcon(Icons.arrow_back));
     await _pumpUi(tester);

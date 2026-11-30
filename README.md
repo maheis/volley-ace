@@ -320,7 +320,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] auszeit zurücksetzten bei satz ende
 - [x] einträge im verlauf löschbar machen
 - [x] nur eine feldseite bei der startaufstellung anzeigen und man soll wählen können rechts/links (genauso wie auf der punkterwerte seite)
-- [ ] Der Punktewertungbaum reagiert nun nicht mehr mit "Hauptkategorie -> Spieler -> Unterkategorie" wie zuvor, sondern muss angepasst werden.
+- [x] Der Punktewertungbaum reagiert nun nicht mehr mit "Hauptkategorie -> Spieler -> Unterkategorie" wie zuvor, sondern muss angepasst werden.
 - [ ] Punktestatistik 0 P - 1 F soll P grün und F rot
 
 ## Linux-Installation

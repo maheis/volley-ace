@@ -3336,9 +3336,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     if (_pendingCategoryPath.isEmpty) {
       setState(() {
         _pendingCategoryPath = path;
-        _activeSection = selected.children.isEmpty
-            ? 'player-selection'
-            : 'category-selection';
+        _activeSection = 'player-selection';
       });
       _scheduleScoringSelectionTimeout(match);
       return;
