@@ -19,7 +19,7 @@ class _DisplayedTraining {
   final _TrainingDisplayState state;
 }
 
-enum _MatchDisplayState { active, upcoming, completed }
+enum _MatchDisplayState { active, upcoming, open }
 
 class _DisplayedMatch {
   const _DisplayedMatch(this.match, this.state);
@@ -50,7 +50,7 @@ class HomePage extends StatefulWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenArcade;
   final VoidCallback onOpenScoreboard;
-  final VoidCallback onOpenMatchStats;
+  final Future<void> Function() onOpenMatchStats;
   final VoidCallback onOpenTeams;
   final VoidCallback? onOpenPlayers;
   final VoidCallback onOpenTactics;
@@ -69,11 +69,8 @@ class _HomePageState extends State<HomePage> {
       TrainingRepository(widget.database);
   late final MatchStatsRepository _matchRepository =
       MatchStatsRepository(widget.database);
-  static final StoreRef<String, Map<String, dynamic>> _homeStore =
-      StoreRef<String, Map<String, dynamic>>('home');
   final List<_DisplayedTraining> _displayedTrainings = <_DisplayedTraining>[];
   final List<_DisplayedMatch> _displayedMatches = <_DisplayedMatch>[];
-  final Set<int> _hiddenMatchIds = <int>{};
   Timer? _trainingRefreshTimer;
 
   @override
@@ -153,15 +150,9 @@ class _HomePageState extends State<HomePage> {
     final results = await Future.wait<Object?>([
       _trainingRepository.load(),
       _matchRepository.load(),
-      _homeStore.record('state').get(widget.database),
     ]);
     final sessions = results[0] as List<TrainingSession>;
     final matchState = results[1] as MatchStatsState;
-    final homeState = results[2] as Map<String, dynamic>?;
-    final storedHiddenIds = homeState?['hiddenMatchIds'];
-    final hiddenMatchIds = storedHiddenIds is List
-        ? storedHiddenIds.whereType<num>().map((id) => id.toInt()).toSet()
-        : <int>{};
     final now = DateTime.now();
     final displayedTrainings = <_DisplayedTraining>[];
     for (final session in sessions) {
@@ -208,14 +199,14 @@ class _HomePageState extends State<HomePage> {
                 ? <_DisplayedTraining>[]
                 : <_DisplayedTraining>[upcoming.first];
     final displayedMatches = matchState.matches
-        .where((match) => !hiddenMatchIds.contains(match.id))
+        .where((match) => !matchIsEnded(match))
         .map((match) => _DisplayedMatch(
               match,
               match.stopwatchRunning
                   ? _MatchDisplayState.active
                   : match.matchDateTime.isAfter(now)
                       ? _MatchDisplayState.upcoming
-                      : _MatchDisplayState.completed,
+                      : _MatchDisplayState.open,
             ))
         .toList()
       ..sort((first, second) {
@@ -232,20 +223,6 @@ class _HomePageState extends State<HomePage> {
       _displayedMatches
         ..clear()
         ..addAll(displayedMatches);
-      _hiddenMatchIds
-        ..clear()
-        ..addAll(hiddenMatchIds);
-    });
-  }
-
-  Future<void> _hideMatch(int matchId) async {
-    _hiddenMatchIds.add(matchId);
-    setState(() {
-      _displayedMatches
-          .removeWhere((displayed) => displayed.match.id == matchId);
-    });
-    await _homeStore.record('state').put(widget.database, <String, dynamic>{
-      'hiddenMatchIds': _hiddenMatchIds.toList(),
     });
   }
 
@@ -327,11 +304,7 @@ class _HomePageState extends State<HomePage> {
                     await widget.onOpenMatchSession(displayedMatch.match);
                     await _loadFeaturedContent();
                   },
-                  trailing: IconButton(
-                    tooltip: 'Von Startseite entfernen',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => _hideMatch(displayedMatch.match.id),
-                  ),
+                  trailing: const Icon(Icons.chevron_right),
                 ),
               ),
             const Divider(height: 28),
@@ -396,7 +369,10 @@ class _HomePageState extends State<HomePage> {
               title: const Text('Punktewertung'),
               subtitle: const Text('Spieler anlegen und Statistiken erfassen.'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: widget.onOpenMatchStats,
+              onTap: () async {
+                await widget.onOpenMatchStats();
+                await _loadFeaturedContent();
+              },
             ),
           ),
           const SizedBox(height: 12),
@@ -431,7 +407,7 @@ class _HomePageState extends State<HomePage> {
   String _matchTitle(_MatchDisplayState state) => switch (state) {
         _MatchDisplayState.upcoming => 'Nächste Punktewertung',
         _MatchDisplayState.active => 'Laufende Punktewertung',
-        _MatchDisplayState.completed => 'Abgeschlossene Punktewertung',
+        _MatchDisplayState.open => 'Offene Punktewertung',
       };
 
   String _formatMatch(MatchGame match) {
