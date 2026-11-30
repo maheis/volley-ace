@@ -4295,7 +4295,7 @@ void main() {
       location: 'Halle Süd',
       opponentTeam: 'Team Blau',
       matchDateTime: secondStart,
-      matchTag: 'Auswärts',
+      matchTag: '',
       matchType: 'Turnier',
       players: const [MatchPlayer(id: 2, name: 'Berta', number: 8)],
       events: [scoreEvent(1, 2, 'Berta', 'error', secondStart)],
@@ -4323,6 +4323,14 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey('match-date-group-2026-10-5')),
         findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('match-row-2')),
+        matching: find.text('Turnier • 20:00 • Halle Süd'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Ohne Stichwort'), findsNothing);
     final matchFilter = find.byKey(const ValueKey('match-filter'));
     await tester.enterText(matchFilter, 'rot');
     await _pumpUi(tester);

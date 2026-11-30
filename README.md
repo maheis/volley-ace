@@ -326,7 +326,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] D&D auch in der Startaufstellung einbauen
 - [x] "Rot" bei Aufschlag Auswahl durch "Gegner" ersetzten
 - [ ] Spitzname/Anzeigenamen für Spieler/Trainer
-- [ ] "ohne Stichwort" raus
+- [x] "ohne Stichwort" auf der kachel in der punktewertung rausnehmen.
 - [ ] aktuelle punktewertung klappert
 
 ## Linux-Installation

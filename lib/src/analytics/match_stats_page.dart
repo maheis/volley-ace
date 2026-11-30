@@ -3752,9 +3752,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                                   ? 'Neues Spiel'
                                   : 'vs. ${group.value[index].opponentTeam}',
                             ),
-                            subtitle: Text(
-                              '${group.value[index].matchType} • ${_formatTime(group.value[index].matchDateTime)} • ${group.value[index].matchTag.isEmpty ? 'Ohne Stichwort' : group.value[index].matchTag} • ${group.value[index].location.isEmpty ? 'Ort offen' : group.value[index].location}',
-                            ),
+                            subtitle: Text(_matchSubtitle(group.value[index])),
                             trailing: _selectedMatchIds.isNotEmpty
                                 ? null
                                 : const Icon(Icons.chevron_right),
@@ -5285,6 +5283,13 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   String _formatTime(DateTime value) {
     return '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
   }
+
+  String _matchSubtitle(MatchGame match) => <String>[
+        match.matchType,
+        _formatTime(match.matchDateTime),
+        if (match.matchTag.isNotEmpty) match.matchTag,
+        match.location.isEmpty ? 'Ort offen' : match.location,
+      ].join(' • ');
 
   String _formatDateTime(DateTime value) {
     return '${_formatDate(value)} ${_formatTime(value)}';
