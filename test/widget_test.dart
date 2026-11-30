@@ -643,6 +643,33 @@ void main() {
       find.byKey(const ValueKey('rotation-bank-player-0-back')),
       findsOneWidget,
     );
+
+    final activeReserve =
+        find.byKey(const ValueKey('rotation-court-player-0-reserve'));
+    final activePositionThree =
+        find.byKey(const ValueKey('rotation-position-0-2'));
+    final activeDragStart = tester.getCenter(activeReserve);
+    final activeDragEnd = tester.getCenter(activePositionThree);
+    await tester.timedDragFrom(
+      activeDragStart,
+      activeDragEnd - activeDragStart,
+      const Duration(milliseconds: 500),
+    );
+    await _pumpUi(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rotation-position-0-0')),
+        matching: find.text('7'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: activePositionThree,
+        matching: find.text('10'),
+      ),
+      findsOneWidget,
+    );
   });
 
   test('scoreboard persists the rotation setup and its progress', () async {
@@ -1913,6 +1940,17 @@ void main() {
     await _pumpUi(tester);
     final lineupServeSelector =
         find.byKey(const ValueKey('rotation-serving-side-select'));
+    expect(
+      find.descendant(
+        of: lineupServeSelector,
+        matching: find.text('Gegner'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: lineupServeSelector, matching: find.text('Rot')),
+      findsNothing,
+    );
     tester
         .widget<SegmentedButton<int>>(lineupServeSelector)
         .onSelectionChanged!({1});

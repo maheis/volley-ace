@@ -568,7 +568,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
             ),
             ButtonSegment<int>(
               value: 1,
-              label: Text(_displayName(1, 'Rot')),
+              label: const Text('Gegner'),
               icon: const Icon(Icons.sports_volleyball),
             ),
           ],
@@ -963,90 +963,116 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
         message: 'Position ${position + 1} auswählen',
         child: Material(
           color: Colors.transparent,
-          child: InkWell(
-            key: ValueKey('rotation-position-$side-$position'),
-            borderRadius: BorderRadius.circular(24),
-            onTap: () => _selectPlayerForPosition(side, position),
-            child: SizedBox(
-              width: 76,
-              height: 74,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: player == null ? Colors.white24 : teamColor,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                          boxShadow: const [
-                            BoxShadow(color: Colors.black26, blurRadius: 3),
-                          ],
-                        ),
-                        child: player == null
-                            ? const Icon(Icons.add,
-                                color: Colors.white, size: 20)
-                            : Text(
-                                '${player.number ?? position + 1}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
+          child: _draggableCourtPlayer(
+            side: side,
+            player: player,
+            child: InkWell(
+              key: ValueKey('rotation-position-$side-$position'),
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => _selectPlayerForPosition(side, position),
+              child: SizedBox(
+                width: 76,
+                height: 74,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: player == null ? Colors.white24 : teamColor,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                            boxShadow: const [
+                              BoxShadow(color: Colors.black26, blurRadius: 3),
+                            ],
+                          ),
+                          child: player == null
+                              ? const Icon(Icons.add,
+                                  color: Colors.white, size: 20)
+                              : Text(
+                                  '${player.number ?? position + 1}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
+                        ),
+                        if (player != null)
+                          SizedBox(
+                            width: 74,
+                            child: Text(
+                              player.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                shadows: [
+                                  Shadow(color: Colors.black54, blurRadius: 2)
+                                ],
                               ),
-                      ),
-                      if (player != null)
-                        SizedBox(
-                          width: 74,
-                          child: Text(
-                            player.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              shadows: [
-                                Shadow(color: Colors.black54, blurRadius: 2)
-                              ],
                             ),
                           ),
+                      ],
+                    ),
+                    Positioned(
+                      top: 2,
+                      left: 5,
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                    ],
-                  ),
-                  Positioned(
-                    top: 2,
-                    left: 5,
-                    child: Container(
-                      width: 20,
-                      height: 20,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${position + 1}',
-                        style: TextStyle(
-                          color: teamColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                        child: Text(
+                          '${position + 1}',
+                          style: TextStyle(
+                            color: teamColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _draggableCourtPlayer({
+    required int side,
+    required RotationPlayer? player,
+    required Widget child,
+  }) {
+    if (player == null) return child;
+    final label = _playerLabel(player);
+    return Draggable<RotationPlayer>(
+      key: ValueKey('rotation-court-player-$side-${player.id}'),
+      data: player,
+      feedback: Material(
+        color: Colors.transparent,
+        child: Chip(
+          label: Text(label, overflow: TextOverflow.ellipsis),
+          avatar: const Icon(Icons.person_outline, size: 18),
+        ),
+      ),
+      childWhenDragging: Opacity(opacity: 0.35, child: child),
+      child: child,
     );
   }
 

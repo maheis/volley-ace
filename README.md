@@ -323,6 +323,11 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] Der Punktewertungbaum reagiert nun nicht mehr mit "Hauptkategorie -> Spieler -> Unterkategorie" wie zuvor, sondern muss angepasst werden.
 - [x] Punktestatistik 0 P - 1 F soll P grün und F rot
 - [x] .odt wird am handy von volleyace gekarpert, soll aber nur seine eigene dateiendung verknüpfen (.vace)
+- [x] D&D auch in der Startaufstellung einbauen
+- [x] "Rot" bei Aufschlag Auswahl durch "Gegner" ersetzten
+- [ ] Spitzname/Anzeigenamen für Spieler/Trainer
+- [ ] "ohne Stichwort" raus
+- [ ] aktuelle punktewertung klappert
 
 ## Linux-Installation
 
