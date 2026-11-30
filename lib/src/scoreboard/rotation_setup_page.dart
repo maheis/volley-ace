@@ -559,6 +559,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
           _buildFullCourt(count),
         const SizedBox(height: 12),
         SegmentedButton<int>(
+          key: const ValueKey('rotation-serving-side-select'),
           segments: <ButtonSegment<int>>[
             ButtonSegment<int>(
               value: 0,

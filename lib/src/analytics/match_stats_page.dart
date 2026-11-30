@@ -751,6 +751,40 @@ bool matchNeedsNextSetLineup(MatchGame match) {
   return timeOrder < 0 || (timeOrder == 0 && lastLineup.id < lastSetEvent.id);
 }
 
+bool matchNeedsStartingServeChoice(MatchGame match) {
+  final events = List<MatchEvent>.from(match.events)
+    ..sort((first, second) {
+      final timeOrder = first.occurredAt.compareTo(second.occurredAt);
+      return timeOrder != 0 ? timeOrder : first.id.compareTo(second.id);
+    });
+  final lastSetEvent = events
+      .where((event) =>
+          event.kind == 'point' ||
+          event.kind == 'error' ||
+          event.kind == _manualSetEndKind)
+      .lastOrNull;
+  if (lastSetEvent != null &&
+      computeMatchSetResults(match).lastOrNull?.isFinished != true) {
+    return false;
+  }
+  final lastLineup = events.where((event) => event.kind == 'lineup').lastOrNull;
+  final lastServeChoice =
+      events.where((event) => event.kind == 'serving_side').lastOrNull;
+  final startMarker = lastLineup == null ||
+          (lastSetEvent != null &&
+              (lastSetEvent.occurredAt.isAfter(lastLineup.occurredAt) ||
+                  (lastSetEvent.occurredAt == lastLineup.occurredAt &&
+                      lastSetEvent.id > lastLineup.id)))
+      ? lastSetEvent
+      : lastLineup;
+  if (startMarker == null) return lastServeChoice == null;
+  if (lastServeChoice == null) return true;
+  final timeOrder =
+      lastServeChoice.occurredAt.compareTo(startMarker.occurredAt);
+  return timeOrder < 0 ||
+      (timeOrder == 0 && lastServeChoice.id < startMarker.id);
+}
+
 ScoreboardRotationState rotationWithMatchRoster(
   ScoreboardRotationState rotation,
   MatchGame match, {
@@ -1428,6 +1462,18 @@ ScoreboardRotationState? rotationAfterMatchEvents(MatchGame match) {
     }
   }
   return rotation;
+}
+
+int startingServeSideForMatch(MatchGame match) {
+  final rotation = rotationAfterMatchEvents(match);
+  if (rotation != null) return rotation.servingSide;
+  final choices =
+      match.events.where((event) => event.kind == 'serving_side').toList()
+        ..sort((first, second) {
+          final timeOrder = first.occurredAt.compareTo(second.occurredAt);
+          return timeOrder != 0 ? timeOrder : first.id.compareTo(second.id);
+        });
+  return choices.lastOrNull?.category == 'Gegner' ? 1 : 0;
 }
 
 List<MatchPlayer> fieldPlayersForScoring(MatchGame match) {
@@ -2720,14 +2766,18 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     MatchGame match, {
     required bool isPoint,
   }) async {
+    var activeMatch = match;
     if (_shouldPromptForNextSet(match)) {
       final configured = await _configureMatchRotation(
         match,
         isSetStart: true,
       );
       if (!configured || !mounted) return;
-    } else if (_shouldAskForStartingServe(match)) {
-      final selected = await _askForStartingServe(match);
+      activeMatch =
+          _matches.where((entry) => entry.id == match.id).firstOrNull ?? match;
+    }
+    if (matchNeedsStartingServeChoice(activeMatch)) {
+      final selected = await _askForStartingServe(activeMatch);
       if (!selected || !mounted) return;
     }
     _cancelScoringSelectionTimers();
@@ -2746,51 +2796,46 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     return matchNeedsNextSetLineup(match);
   }
 
-  bool _shouldAskForStartingServe(MatchGame match) {
-    if (match.rotationSetup != null) return false;
-    final events = List<MatchEvent>.from(match.events)
-      ..sort((first, second) {
-        final timeOrder = first.occurredAt.compareTo(second.occurredAt);
-        return timeOrder != 0 ? timeOrder : first.id.compareTo(second.id);
-      });
-    final lastSetEvent = events
-        .where((event) =>
-            event.kind == 'point' ||
-            event.kind == 'error' ||
-            event.kind == _manualSetEndKind)
-        .lastOrNull;
-    final lastServeChoice =
-        events.where((event) => event.kind == 'serving_side').lastOrNull;
-    if (lastSetEvent == null) return lastServeChoice == null;
-    if (!_lastSetIsFinished(match)) return false;
-    if (lastServeChoice == null) return true;
-    final timeOrder =
-        lastServeChoice.occurredAt.compareTo(lastSetEvent.occurredAt);
-    return timeOrder < 0 ||
-        (timeOrder == 0 && lastServeChoice.id < lastSetEvent.id);
-  }
-
   Future<bool> _askForStartingServe(MatchGame match) async {
+    final rotation = _rotationAfterEvents(match);
+    var initialSide = startingServeSideForMatch(match);
     final side = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Wer hat Aufschlag?'),
-        actions: [
-          TextButton(
-            key: const ValueKey('starting-serve-team'),
-            onPressed: () => Navigator.of(dialogContext).pop(0),
-            child: const Text('Eigenes Team'),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Wer hat Aufschlag?'),
+          content: SegmentedButton<int>(
+            key: const ValueKey('starting-serve-selection'),
+            segments: const [
+              ButtonSegment<int>(value: 0, label: Text('Eigenes Team')),
+              ButtonSegment<int>(value: 1, label: Text('Gegner')),
+            ],
+            selected: {initialSide},
+            onSelectionChanged: (selection) {
+              setDialogState(() => initialSide = selection.single);
+            },
           ),
-          FilledButton(
-            key: const ValueKey('starting-serve-opponent'),
-            onPressed: () => Navigator.of(dialogContext).pop(1),
-            child: const Text('Gegner'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              key: const ValueKey('cancel-starting-serve'),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Abbrechen'),
+            ),
+            FilledButton(
+              key: const ValueKey('confirm-starting-serve'),
+              onPressed: () => Navigator.of(dialogContext).pop(initialSide),
+              child: const Text('Bestätigen'),
+            ),
+          ],
+        ),
       ),
     );
     if (side == null || !mounted) return false;
     final name = side == 0 ? 'Eigenes Team' : 'Gegner';
+    final updatedRotation = rotation?.copyWith(
+      servingSide: side,
+      consecutiveServePoints: 0,
+    );
     final event = MatchEvent(
       id: nextMatchEventId(match),
       playerId: null,
@@ -2799,6 +2844,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
       kind: 'serving_side',
       category: name,
       occurredAt: DateTime.now(),
+      rotationState: updatedRotation,
     );
     _replaceMatch(match.copyWith(events: <MatchEvent>[...match.events, event]));
     return true;

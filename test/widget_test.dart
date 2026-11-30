@@ -1905,6 +1905,17 @@ void main() {
     await tester.ensureVisible(rotationSetupButton);
     await tester.tap(rotationSetupButton);
     await _pumpUi(tester);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
+    await _pumpUi(tester);
+    final lineupServeLabel = find.text('Wer hat Aufschlag?');
+    await tester.ensureVisible(lineupServeLabel);
+    await _pumpUi(tester);
+    final lineupServeSelector =
+        find.byKey(const ValueKey('rotation-serving-side-select'));
+    tester
+        .widget<SegmentedButton<int>>(lineupServeSelector)
+        .onSelectionChanged!({1});
+    await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('save-rotation-setup')));
     await tester.pumpAndSettle();
     expect(find.byType(RotationSetupPage), findsNothing);
@@ -1920,6 +1931,23 @@ void main() {
     await tester.ensureVisible(recordPoint);
     await tester.tap(recordPoint);
     await _pumpUi(tester);
+    expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
+    expect(
+      tester
+          .widget<SegmentedButton<int>>(
+            find.byKey(const ValueKey('starting-serve-selection')),
+          )
+          .selected,
+      {1},
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('starting-serve-selection')),
+        matching: find.text('Eigenes Team'),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
+    await _pumpUi(tester);
     await tester.tap(
       find.byKey(const ValueKey('select-category-Aufschlag')),
     );
@@ -1928,6 +1956,8 @@ void main() {
       find.byKey(const ValueKey('select-category-Aufschlag-Ass')),
     );
     await _pumpUi(tester);
+    expect(
+        find.byKey(const ValueKey('serving-player-highlight')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('select-player-1')));
     await _pumpUi(tester);
 
@@ -2100,7 +2130,9 @@ void main() {
     expect(find.text('Ada Neu  •  Annahme · Zugeschaut'), findsOneWidget);
     expect(find.text('1 abgeschlossene Sätze'), findsOneWidget);
     expect(find.text('Satzende'), findsOneWidget);
-    final editPoint = find.byKey(const ValueKey('edit-match-event-2'));
+    final editPoint = find.byKey(const ValueKey('edit-match-event-3'));
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -350));
+    await _pumpUi(tester);
     await tester.ensureVisible(editPoint);
     await tester.tap(editPoint);
     await _pumpUi(tester);
@@ -2151,7 +2183,7 @@ void main() {
     expect(
         find.text('Mannschaft  •  Letzte Buchung angepasst'), findsOneWidget);
 
-    final deleteNote = find.byKey(const ValueKey('delete-match-event-3'));
+    final deleteNote = find.byKey(const ValueKey('delete-match-event-4'));
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
     await _pumpUi(tester);
     await tester.ensureVisible(deleteNote);
@@ -2186,7 +2218,16 @@ void main() {
     await _pumpUi(tester);
 
     expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('starting-serve-opponent')));
+    expect(
+      tester
+          .widget<SegmentedButton<int>>(
+            find.byKey(const ValueKey('starting-serve-selection')),
+          )
+          .selected,
+      {0},
+    );
+    await tester.tap(find.text('Gegner'));
+    await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
     await _pumpUi(tester);
     expect(find.text('Punktart auswählen'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back).last);
@@ -2194,6 +2235,77 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('match-history-appbar-button')));
     await _pumpUi(tester);
     expect(find.text('Aufschlagteam'), findsOneWidget);
+  });
+
+  test('serve prompt defaults to the side saved in the starting lineup', () {
+    final start = DateTime(2026, 9, 1, 12);
+    const rotation = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(
+        name: 'Eigenes Team',
+        players: [
+          RotationPlayer(id: 'match-1', name: 'Ada', number: 7),
+          RotationPlayer(id: 'match-2', name: 'Berta', number: 8),
+          RotationPlayer(id: 'match-3', name: 'Cara', number: 9),
+        ],
+        positions: ['match-1', 'match-2', 'match-3'],
+      ),
+      right: RotationTeamState(name: 'Gegner'),
+      servingSide: 1,
+    );
+    final match = MatchGame(
+      id: 1,
+      createdAt: start,
+      location: '',
+      opponentTeam: 'Team Blau',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      league: 'U13',
+      rotationSetup: rotation,
+      players: const [
+        MatchPlayer(id: 1, name: 'Ada', number: 7),
+        MatchPlayer(id: 2, name: 'Berta', number: 8),
+        MatchPlayer(id: 3, name: 'Cara', number: 9),
+      ],
+      events: [
+        MatchEvent(
+          id: 1,
+          playerId: null,
+          playerName: 'Aufstellung',
+          playerNumber: 0,
+          kind: 'lineup',
+          category: 'Startaufstellung',
+          occurredAt: start,
+          rotationState: rotation,
+        ),
+      ],
+    );
+    expect(matchNeedsStartingServeChoice(match), isTrue);
+    expect(startingServeSideForMatch(match), 1);
+
+    final confirmedMatch = match.copyWith(
+      events: [
+        ...match.events,
+        MatchEvent(
+          id: 2,
+          playerId: null,
+          playerName: 'Eigenes Team',
+          playerNumber: 0,
+          kind: 'serving_side',
+          category: 'Eigenes Team',
+          occurredAt: start.add(const Duration(seconds: 1)),
+          rotationState: rotation.copyWith(servingSide: 0),
+        ),
+      ],
+    );
+    expect(matchNeedsStartingServeChoice(confirmedMatch), isFalse);
+    expect(startingServeSideForMatch(confirmedMatch), 0);
+    expect(rotationAfterMatchEvents(confirmedMatch)?.servingSide, 0);
+    expect(
+      rotationAfterMatchEvents(confirmedMatch)?.left.positions.first,
+      'match-1',
+    );
   });
 
   test('next-set lineup is required until a new setup event is saved', () {
