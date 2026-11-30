@@ -1624,6 +1624,8 @@ class MatchStatsState {
 
 const String _timeoutKind = 'timeout';
 const String _manualSetEndKind = 'manual_set_end';
+const String _setStartKind = 'set_start';
+const String _setEndKind = 'set_end';
 const int _unknownScorerId = -1;
 const int _teamScorerId = -2;
 const Duration _scoringSelectionTimeout = Duration(seconds: 7);
@@ -6545,6 +6547,10 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
         return 'Auszeiten';
       case _manualSetEndKind:
         return 'Satzende';
+      case _setStartKind:
+        return 'Satzstart';
+      case _setEndKind:
+        return 'Satzende';
       case 'manual_rotation':
         return 'Rotation';
       case 'serving_side':
@@ -6591,6 +6597,26 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
     var setNumber = 1;
     var ourScore = 0;
     var opponentScore = 0;
+    var syntheticId = -1000;
+
+    MatchEvent setMarker(String kind, DateTime occurredAt) => MatchEvent(
+          id: syntheticId--,
+          playerId: null,
+          playerName: kind == _setStartKind ? 'Satzstart' : 'Satzende',
+          playerNumber: 0,
+          kind: kind,
+          category: 'Satz $setNumber',
+          occurredAt: occurredAt,
+        );
+
+    entries.add(
+      _HistoryEntry(
+        event: setMarker(_setStartKind, _match.matchDateTime),
+        setNumber: setNumber,
+        ourScore: 0,
+        opponentScore: 0,
+      ),
+    );
 
     for (final event in sortedEvents) {
       if (event.kind == _manualSetEndKind) {
@@ -6605,6 +6631,14 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
         setNumber++;
         ourScore = 0;
         opponentScore = 0;
+        entries.add(
+          _HistoryEntry(
+            event: setMarker(_setStartKind, event.occurredAt),
+            setNumber: setNumber,
+            ourScore: 0,
+            opponentScore: 0,
+          ),
+        );
         continue;
       }
       if (event.kind == 'point') {
@@ -6624,9 +6658,25 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
       final setFinished = (ourScore >= 25 && ourScore - opponentScore >= 2) ||
           (opponentScore >= 25 && opponentScore - ourScore >= 2);
       if (setFinished) {
+        entries.add(
+          _HistoryEntry(
+            event: setMarker(_setEndKind, event.occurredAt),
+            setNumber: setNumber,
+            ourScore: ourScore,
+            opponentScore: opponentScore,
+          ),
+        );
         setNumber++;
         ourScore = 0;
         opponentScore = 0;
+        entries.add(
+          _HistoryEntry(
+            event: setMarker(_setStartKind, event.occurredAt),
+            setNumber: setNumber,
+            ourScore: 0,
+            opponentScore: 0,
+          ),
+        );
       }
     }
     return entries;
@@ -6838,7 +6888,10 @@ class _MatchHistoryTimeline extends StatelessWidget {
   String _kindLabel(MatchEvent entry) {
     if (entry.kind == 'match_end') return 'Spielende';
     if (entry.kind == _timeoutKind) return 'Auszeit';
-    if (entry.kind == _manualSetEndKind) return 'Satzende';
+    if (entry.kind == _manualSetEndKind || entry.kind == _setEndKind) {
+      return 'Satzende';
+    }
+    if (entry.kind == _setStartKind) return 'Satzstart';
     if (entry.kind == 'substitution') return 'Spielerwechsel';
     if (entry.kind == 'note') return 'Notiz';
     if (entry.kind == 'manual_rotation') return 'Manuelle Rotation';
@@ -6861,7 +6914,10 @@ class _MatchHistoryTimeline extends StatelessWidget {
             formatTimestamp: _formatTimestamp,
             kindLabel: _kindLabel,
             onEdit: () => onEdit(entries[index].event),
-            onDelete: () => onDelete(entries[index].event),
+            onDelete: entries[index].event.kind == _setStartKind ||
+                    entries[index].event.kind == _setEndKind
+                ? null
+                : () => onDelete(entries[index].event),
             onViewLineup: onViewLineup == null
                 ? null
                 : () => onViewLineup!(entries[index].event),
@@ -7135,7 +7191,7 @@ class _HistoryTimelineRow extends StatelessWidget {
   final String Function(DateTime) formatTimestamp;
   final String Function(MatchEvent) kindLabel;
   final VoidCallback? onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback? onDelete;
   final VoidCallback? onViewLineup;
 
   @override
@@ -7145,13 +7201,19 @@ class _HistoryTimelineRow extends StatelessWidget {
     final isTimeout = event.kind == _timeoutKind;
     final isManualSetEnd = event.kind == _manualSetEndKind;
     final isMatchEnd = event.kind == 'match_end';
+    final isSetMarker =
+        event.kind == _setStartKind || event.kind == _setEndKind;
     final isSubstitution = event.kind == 'substitution';
     final isRotationHistory = event.kind == 'lineup' ||
         event.kind == 'manual_rotation' ||
         event.kind == 'serving_side';
     final eventColor = isTimeout
         ? AppPalette.orange
-        : isManualSetEnd || isMatchEnd || isSubstitution || isRotationHistory
+        : isManualSetEnd ||
+                isMatchEnd ||
+                isSetMarker ||
+                isSubstitution ||
+                isRotationHistory
             ? Theme.of(context).colorScheme.primary
             : isPoint
                 ? AppPalette.green
@@ -7159,9 +7221,11 @@ class _HistoryTimelineRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final scoreText = isMatchEnd
         ? 'Spiel beendet'
-        : isTimeout || isManualSetEnd
+        : isSetMarker
             ? 'Satz ${entry.setNumber}'
-            : '${entry.ourScore} : ${entry.opponentScore}';
+            : isTimeout || isManualSetEnd
+                ? 'Satz ${entry.setNumber}'
+                : '${entry.ourScore} : ${entry.opponentScore}';
 
     return Column(
       children: [
@@ -7257,25 +7321,30 @@ class _HistoryTimelineRow extends StatelessWidget {
                               onPressed: onEdit,
                               icon: const Icon(Icons.edit_outlined, size: 20),
                             ),
-                          IconButton(
-                            key: ValueKey('delete-match-event-${event.id}'),
-                            tooltip: 'Verlaufseintrag löschen',
-                            onPressed: onDelete,
-                            icon: const Icon(Icons.delete_outline, size: 20),
-                          ),
+                          if (onDelete != null)
+                            IconButton(
+                              key: ValueKey('delete-match-event-${event.id}'),
+                              tooltip: 'Verlaufseintrag löschen',
+                              onPressed: onDelete,
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Text(
                         isMatchEnd
                             ? 'Spiel manuell beendet'
-                            : isTimeout
-                                ? 'Team-Auszeit'
-                                : isSubstitution
-                                    ? '${event.replacedPlayerName ?? 'Unbekannt'}${event.replacedPlayerNumber == null ? '' : ' · ${event.replacedPlayerNumber}'} → ${event.playerName} · Position ${(event.rotationPosition ?? 0) + 1}'
-                                    : isRotationHistory
-                                        ? rotationHistoryDescription(event)
-                                        : '${event.playerName}  •  ${event.category}',
+                            : isSetMarker
+                                ? event.kind == _setStartKind
+                                    ? 'Satz ${entry.setNumber} gestartet'
+                                    : 'Satz ${entry.setNumber} beendet'
+                                : isTimeout
+                                    ? 'Team-Auszeit'
+                                    : isSubstitution
+                                        ? '${event.replacedPlayerName ?? 'Unbekannt'}${event.replacedPlayerNumber == null ? '' : ' · ${event.replacedPlayerNumber}'} → ${event.playerName} · Position ${(event.rotationPosition ?? 0) + 1}'
+                                        : isRotationHistory
+                                            ? rotationHistoryDescription(event)
+                                            : '${event.playerName}  •  ${event.category}',
                         style: textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),

@@ -282,6 +282,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [ ] angleich export und inapp statistik
 - [ ] punkte als tafel groß machen
 - [x] Aufstellung zum Zeitpunkt des Eintrags für jeden Verlaufseintrag aufrufbar
+- [x] Satzstart und Satzende im Verlauf aufnehmen
 
 ## Linux-Installation
 

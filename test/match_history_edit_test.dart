@@ -143,8 +143,131 @@ void main() {
         'Spieler 1');
   });
 
+  testWidgets('history includes set start and set end entries', (tester) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('history-set-markers');
+    addTearDown(database.close);
+    final start = DateTime(2026, 11, 30, 18);
+    final match = MatchGame(
+      id: 9,
+      createdAt: start,
+      location: 'Halle',
+      opponentTeam: 'Team Rot',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [],
+      events: [
+        MatchEvent(
+          id: 1,
+          playerId: null,
+          playerName: 'Mannschaft',
+          playerNumber: 0,
+          kind: 'point',
+          category: 'Block',
+          occurredAt: start.add(const Duration(minutes: 1)),
+        ),
+        MatchEvent(
+          id: 2,
+          playerId: null,
+          playerName: 'Satzende',
+          playerNumber: 0,
+          kind: 'manual_set_end',
+          category: 'Manuell',
+          occurredAt: start.add(const Duration(minutes: 20)),
+        ),
+        MatchEvent(
+          id: 3,
+          playerId: null,
+          playerName: 'Mannschaft',
+          playerNumber: 0,
+          kind: 'point',
+          category: 'Block',
+          occurredAt: start.add(const Duration(minutes: 21)),
+        ),
+      ],
+    );
+    await tester.runAsync(() => MatchStatsRepository(database).save(
+          MatchStatsState(matches: [match]),
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+        database: database,
+        initialMatchId: match.id,
+        initialSection: 'scoring',
+      ),
+    ));
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.byKey(const ValueKey('match-history-appbar-button')));
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Satz 1 gestartet'), findsOneWidget);
+    expect(find.text('Satz 1 beendet'), findsNothing);
+    expect(find.text('Satz 2 gestartet'), findsOneWidget);
+    expect(find.text('Satzende'), findsOneWidget);
+  });
+
+  testWidgets('history includes automatic set end and following set start',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final database =
+        await databaseFactoryMemory.openDatabase('history-auto-set');
+    addTearDown(database.close);
+    final start = DateTime(2026, 11, 30, 18);
+    final match = MatchGame(
+      id: 10,
+      createdAt: start,
+      location: 'Halle',
+      opponentTeam: 'Team Rot',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [],
+      events: [
+        for (var index = 0; index < 25; index++)
+          MatchEvent(
+            id: index + 1,
+            playerId: null,
+            playerName: 'Mannschaft',
+            playerNumber: 0,
+            kind: 'point',
+            category: 'Block',
+            occurredAt: start.add(Duration(minutes: index)),
+          ),
+      ],
+    );
+    await tester.runAsync(() => MatchStatsRepository(database).save(
+          MatchStatsState(matches: [match]),
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+        database: database,
+        initialMatchId: match.id,
+        initialSection: 'scoring',
+      ),
+    ));
+    for (var frame = 0; frame < 5; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.byKey(const ValueKey('match-history-appbar-button')));
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Satz 1 gestartet'), findsOneWidget);
+    expect(find.text('Satz 1 beendet'), findsOneWidget);
+    expect(find.text('Satz 2 gestartet'), findsOneWidget);
+  });
+
   testWidgets('history edits match-end and non-scoring event timestamps',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final database = await databaseFactoryMemory.openDatabase('history-edit');
     addTearDown(database.close);
     final start = DateTime(2026, 11, 30, 18);
@@ -249,6 +372,7 @@ void main() {
     for (final eventId in [2, 3]) {
       final editButton = find.byKey(ValueKey('edit-match-event-$eventId'));
       expect(editButton, findsOneWidget);
+      await tester.ensureVisible(editButton);
       await tester.tap(editButton);
       for (var frame = 0; frame < 3; frame++) {
         await tester.pump(const Duration(milliseconds: 100));
