@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/analytics/match_stats_page.dart';
 import 'package:volleyace/src/scoreboard/rotation_state.dart';
+import 'package:volleyace/src/scoreboard/scoreboard_page.dart';
 
 void main() {
   test('voice point commands require exact red or blue phrases', () {
@@ -12,6 +13,9 @@ void main() {
     expect(parseVoicePointCommand('Punkt'), isNull);
     expect(parseVoicePointCommand('Punkt Rot bitte'), isNull);
     expect(parseVoicePointCommand('Punkt Blau und weiter'), isNull);
+    expect(parseVoicePointCommand('Punkt Blue'), isNull);
+    expect(parseVoicePointCommand('Rückgängig'), isNull);
+    expect(parseVoicePointCommand('Punkt Rot', confidence: 0), isNull);
     expect(parseVoicePointCommand('Punkt Rot', confidence: 0.64), isNull);
   });
 

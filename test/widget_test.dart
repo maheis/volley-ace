@@ -2463,7 +2463,7 @@ void main() {
     expect(updated.left.players.last.number, 10);
   });
 
-  testWidgets('voice button stays visible and rotation setup can be cancelled',
+  testWidgets('match scoring has no voice button and rotation can be cancelled',
       (
     WidgetTester tester,
   ) async {
@@ -2489,6 +2489,7 @@ void main() {
           ]),
         ));
     await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.android),
       home: MatchStatsPage(
         database: database,
         initialMatchId: 78,
@@ -2497,7 +2498,7 @@ void main() {
     ));
     await _pumpUi(tester);
 
-    expect(find.byKey(const ValueKey('toggle-voice-control')), findsOneWidget);
+    expect(find.byKey(const ValueKey('toggle-voice-control')), findsNothing);
     await tester.ensureVisible(
       find.byKey(const ValueKey('match-rotation-setup-button')),
     );
@@ -2510,6 +2511,136 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('cancel-rotation-setup')));
     await _pumpUi(tester);
     expect(find.text('Punktewertung'), findsOneWidget);
+  });
+
+  testWidgets(
+      'scoreboard voice button is visible on Android in both orientations',
+      (WidgetTester tester) async {
+    final database = await databaseFactoryMemory.openDatabase('voice-board.db');
+    addTearDown(database.close);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.android),
+      home: ScoreboardPage(database: database),
+    ));
+    await _pumpUi(tester);
+    final button = find.byKey(const ValueKey('toggle-voice-control'));
+    expect(button, findsOneWidget);
+    expect(tester.getRect(button).overlaps(const Rect.fromLTWH(0, 0, 640, 360)),
+        isTrue);
+    expect(tester.getSize(button).width, greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.binding.setSurfaceSize(const Size(360, 640));
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.android),
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(360, 640)),
+        child: ScoreboardPage(database: database),
+      ),
+    ));
+    await _pumpUi(tester);
+    expect(button, findsOneWidget);
+    expect(tester.getRect(button).overlaps(const Rect.fromLTWH(0, 0, 360, 640)),
+        isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('scoreboard voice commands follow colors and stop on disable',
+      (WidgetTester tester) async {
+    const voiceChannel = MethodChannel('be.heister.volleyace/voice');
+    const speechChannel = MethodChannel('plugin.csdcorp.com/speech_to_text');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(voiceChannel, (call) async => true);
+    messenger.setMockMethodCallHandler(speechChannel, (call) async {
+      calls.add(call);
+      if (call.method == 'initialize' || call.method == 'listen') return true;
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(voiceChannel, null);
+      messenger.setMockMethodCallHandler(speechChannel, null);
+    });
+    final database =
+        await databaseFactoryMemory.openDatabase('voice-points.db');
+    addTearDown(database.close);
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.android),
+      home: ScoreboardPage(database: database),
+    ));
+    await _pumpUi(tester);
+    expect(calls, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
+    await _pumpUi(tester);
+    expect(calls.where((call) => call.method == 'initialize'), hasLength(1));
+    final listen = calls.lastWhere((call) => call.method == 'listen');
+    expect((listen.arguments as Map)['onDevice'], isTrue);
+
+    Future<void> notify(String method, String argument) async {
+      await messenger.handlePlatformMessage(
+          speechChannel.name,
+          const StandardMethodCodec()
+              .encodeMethodCall(MethodCall(method, argument)),
+          (_) {});
+      await tester.pump();
+    }
+
+    Future<void> result(String words) => notify(
+        'textRecognition',
+        jsonEncode({
+          'alternates': [
+            {'recognizedWords': words, 'confidence': 0.9}
+          ],
+          'resultType': 2,
+        }));
+
+    await notify('notifyStatus', 'listening');
+    await result('Punkt Rot');
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('rot-score-panel')),
+            matching: find.text('1')),
+        findsOneWidget);
+    await result('Punkt Rot');
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('rot-score-panel')),
+            matching: find.text('1')),
+        findsOneWidget);
+    await notify('notifyStatus', 'done');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.fling(find.byKey(const ValueKey('set-score-area')),
+        const Offset(300, 0), 1000);
+    await _pumpUi(tester);
+    await notify('notifyStatus', 'listening');
+    await result('Punkt Blau');
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('blau-score-panel')),
+            matching: find.text('1')),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
+    await _pumpUi(tester);
+    await result('Punkt Rot');
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('rot-score-panel')),
+            matching: find.text('1')),
+        findsOneWidget);
+    expect(calls.any((call) => call.method == 'cancel'), isTrue);
+    await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
+    await _pumpUi(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await _pumpUi(tester);
+    await result('Punkt Rot');
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('rot-score-panel')),
+            matching: find.text('1')),
+        findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(

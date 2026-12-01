@@ -4,7 +4,11 @@ import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sembast/sembast.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../backup/app_backup_service.dart';
@@ -13,6 +17,27 @@ import 'rotation_setup_page.dart';
 import 'rotation_state.dart';
 import 'scoreboard_state.dart';
 import '../theme/app_palette.dart';
+
+enum VoicePointSide { red, blue }
+
+VoicePointSide? parseVoicePointCommand(String text, {double confidence = 1}) {
+  if (!confidence.isFinite || confidence < 0.65) return null;
+  final normalized = text.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (normalized == 'punkt rot') return VoicePointSide.red;
+  if (normalized == 'punkt blau') return VoicePointSide.blue;
+  return null;
+}
+
+class _VoiceDispatcher {
+  static final SpeechToText speech = SpeechToText();
+  static void Function(String)? onStatus;
+  static void Function(SpeechRecognitionError)? onError;
+
+  static Future<bool> initialize() => speech.initialize(
+        onStatus: (status) => onStatus?.call(status),
+        onError: (error) => onError?.call(error),
+      );
+}
 
 class ScoreboardPage extends StatefulWidget {
   const ScoreboardPage({super.key, required this.database});
@@ -59,7 +84,8 @@ class _ScoreSnapshot {
   final ScoreboardRotationState? rotationState;
 }
 
-class _ScoreboardPageState extends State<ScoreboardPage> {
+class _ScoreboardPageState extends State<ScoreboardPage>
+    with WidgetsBindingObserver {
   static const Color _blue = AppPalette.blue;
   static const Color _red = AppPalette.red;
 
@@ -86,6 +112,13 @@ class _ScoreboardPageState extends State<ScoreboardPage> {
     widget.database,
   );
   bool _isLoaded = false;
+  bool _voiceEnabled = false;
+  bool _voiceListening = false;
+  bool _voiceStarting = false;
+  int _voiceGeneration = 0;
+  Timer? _voiceRestartTimer;
+  Timer? _voiceVisibilityTimer;
+  bool _voiceResultHandled = false;
 
   Duration get _stopwatchDuration {
     if (_stopwatchRunning && _stopwatchStartedAt != null) {
@@ -173,6 +206,7 @@ class _ScoreboardPageState extends State<ScoreboardPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WakelockPlus.enable();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -183,6 +217,197 @@ class _ScoreboardPageState extends State<ScoreboardPage> {
     });
     unawaited(_loadPersistedState());
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if ((state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) &&
+        _voiceEnabled) {
+      unawaited(_disableVoice());
+    }
+  }
+
+  Future<void> _toggleVoice() async {
+    if (_voiceEnabled) {
+      await _disableVoice();
+      return;
+    }
+    final generation = ++_voiceGeneration;
+    setState(() {
+      _voiceEnabled = true;
+      _voiceStarting = true;
+    });
+    _VoiceDispatcher.onStatus = _onVoiceStatus;
+    _VoiceDispatcher.onError = _onVoiceError;
+    _voiceVisibilityTimer =
+        Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent != true) {
+        unawaited(_disableVoice());
+      }
+    });
+    try {
+      final localAvailable =
+          await const MethodChannel('be.heister.volleyace/voice')
+                  .invokeMethod<bool>('isOnDeviceRecognitionAvailable') ??
+              false;
+      if (!mounted || generation != _voiceGeneration) return;
+      if (!localAvailable) {
+        await _voiceFailure(
+            'Offline-Spracherkennung ist auf diesem Gerät nicht verfügbar.');
+        return;
+      }
+      final available = await _VoiceDispatcher.initialize();
+      if (!mounted || generation != _voiceGeneration) return;
+      if (!available) {
+        await _voiceFailure(
+            'Sprachsteuerung nicht verfügbar. Mikrofonberechtigung und Offline-Spracherkennung prüfen.');
+        return;
+      }
+      await _startVoiceListening(generation);
+    } catch (_) {
+      if (mounted && generation == _voiceGeneration) {
+        await _voiceFailure(
+            'Offline-Spracherkennung konnte nicht gestartet werden.');
+      }
+    }
+  }
+
+  Future<void> _disableVoice() async {
+    ++_voiceGeneration;
+    _voiceRestartTimer?.cancel();
+    _voiceVisibilityTimer?.cancel();
+    _VoiceDispatcher.onStatus = null;
+    _VoiceDispatcher.onError = null;
+    if (mounted) {
+      setState(() {
+        _voiceEnabled = false;
+        _voiceListening = false;
+        _voiceStarting = false;
+      });
+    }
+    await _VoiceDispatcher.speech.cancel();
+  }
+
+  Future<void> _voiceFailure(String message) async {
+    await _disableVoice();
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  void _onVoiceStatus(String status) {
+    if (!mounted || !_voiceEnabled) return;
+    setState(() {
+      _voiceListening = status == SpeechToText.listeningStatus;
+      _voiceStarting = false;
+    });
+    if (status == SpeechToText.doneStatus) _scheduleVoiceRestart();
+  }
+
+  void _onVoiceError(SpeechRecognitionError error) {
+    if (!mounted || !_voiceEnabled) return;
+    if (error.errorMsg == 'error_no_match' ||
+        error.errorMsg == 'error_speech_timeout') {
+      _scheduleVoiceRestart();
+    } else {
+      unawaited(_voiceFailure('Sprachsteuerung beendet: ${error.errorMsg}'));
+    }
+  }
+
+  void _scheduleVoiceRestart() {
+    _voiceRestartTimer?.cancel();
+    final generation = _voiceGeneration;
+    _voiceRestartTimer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted && _voiceEnabled && generation == _voiceGeneration) {
+        unawaited(_restartVoiceListening(generation));
+      }
+    });
+  }
+
+  Future<void> _restartVoiceListening(int generation) async {
+    await _VoiceDispatcher.speech.cancel();
+    if (mounted && _voiceEnabled && generation == _voiceGeneration) {
+      await _startVoiceListening(generation);
+    }
+  }
+
+  Future<void> _startVoiceListening(int generation) async {
+    if (!mounted ||
+        !_voiceEnabled ||
+        generation != _voiceGeneration ||
+        _VoiceDispatcher.speech.isListening) {
+      return;
+    }
+    _voiceResultHandled = false;
+    try {
+      await _VoiceDispatcher.speech.listen(
+        listenOptions: SpeechListenOptions(
+          localeId: 'de_DE',
+          partialResults: false,
+          onDevice: true,
+          listenMode: ListenMode.confirmation,
+          cancelOnError: false,
+          pauseFor: const Duration(seconds: 2),
+          listenFor: const Duration(minutes: 5),
+        ),
+        onResult: (result) => _onVoiceResult(result, generation),
+      );
+    } catch (_) {
+      if (mounted && generation == _voiceGeneration) {
+        await _voiceFailure('Offline-Spracherkennung nicht verfügbar.');
+      }
+    }
+  }
+
+  void _onVoiceResult(SpeechRecognitionResult result, int generation) {
+    if (!mounted ||
+        !_voiceEnabled ||
+        generation != _voiceGeneration ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !result.finalResult ||
+        _voiceResultHandled) {
+      return;
+    }
+    final side = parseVoicePointCommand(result.recognizedWords,
+        confidence: result.confidence);
+    if (side == null) return;
+    if (result.alternates.skip(1).any((alternative) {
+      final other = parseVoicePointCommand(alternative.recognizedWords,
+          confidence: alternative.confidence);
+      return other != null && other != side;
+    })) {
+      return;
+    }
+    final color = side == VoicePointSide.red ? _red : _blue;
+    if (_leftColor != color && _rightColor != color) return;
+    _voiceResultHandled = true;
+    _addPoint(left: _leftColor == color);
+    unawaited(HapticFeedback.heavyImpact());
+    unawaited(SystemSound.play(SystemSoundType.alert));
+    final label = side == VoicePointSide.red ? 'Punkt Rot' : 'Punkt Blau';
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        backgroundColor: color,
+        duration: const Duration(seconds: 2),
+        content: Text('$label gebucht',
+            style: const TextStyle(
+                color: Colors.black,
+                fontSize: 24,
+                fontWeight: FontWeight.bold)),
+      ));
+  }
+
+  Widget _voiceButton() => IconButton(
+        key: const ValueKey('toggle-voice-control'),
+        tooltip: _voiceEnabled ? 'Sprachsteuerung aus' : 'Sprachsteuerung ein',
+        onPressed: _toggleVoice,
+        icon: Icon(_voiceEnabled ? Icons.mic : Icons.mic_off,
+            color: _voiceListening ? Colors.green : null),
+        isSelected: _voiceEnabled || _voiceStarting,
+      );
 
   Future<void> _loadPersistedState() async {
     final state = await _repository.load();
@@ -615,6 +840,14 @@ class _ScoreboardPageState extends State<ScoreboardPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _voiceRestartTimer?.cancel();
+    _voiceVisibilityTimer?.cancel();
+    if (_voiceEnabled) {
+      _VoiceDispatcher.onStatus = null;
+      _VoiceDispatcher.onError = null;
+      unawaited(_VoiceDispatcher.speech.cancel());
+    }
     _clockTimer?.cancel();
     WakelockPlus.disable();
     super.dispose();
@@ -656,7 +889,7 @@ class _ScoreboardPageState extends State<ScoreboardPage> {
       finishedSetColor = _finishSetIfNeeded();
     });
     _recordHistory(
-      left ? 'Punkt blau' : 'Punkt rot',
+      (left ? _leftColor : _rightColor) == _blue ? 'Punkt blau' : 'Punkt rot',
       color: left ? _leftColor : _rightColor,
     );
     final currentRotation = _rotationState;
@@ -992,6 +1225,8 @@ class _ScoreboardPageState extends State<ScoreboardPage> {
               centerTitle: true,
               title: _rotationSetupButton(),
               actions: [
+                if (Theme.of(context).platform == TargetPlatform.android)
+                  _voiceButton(),
                 IconButton(
                   key: const ValueKey('save-scoreboard-button'),
                   tooltip: 'Stand speichern',
@@ -1102,7 +1337,13 @@ class _ScoreboardPageState extends State<ScoreboardPage> {
                           child: isAndroidLandscape
                               ? Align(
                                   alignment: Alignment.topCenter,
-                                  child: _rotationSetupButton(),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(children: [
+                                      _rotationSetupButton(),
+                                      _voiceButton(),
+                                    ]),
+                                  ),
                                 )
                               : const SizedBox.shrink(),
                         ),

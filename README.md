@@ -28,8 +28,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [ ] Einladung in ein Team
   - [ ] Mitglieder
   - [ ] Trainer
-- [x] Sprachsteuerung für die Punktetafel auf Android
-  - [x] dauerhaftes Zuhören mit Sprachsteuerung ein/ausschalten
+- Sprachsteuerung für die Punktetafel auf Android: manuell ein- und ausschalten; benötigt Android 12 oder neuer und einen verfügbaren lokalen Spracherkenner. Die Erkennung wird nach Pausen neu gestartet; lückenloses Zuhören ist systembedingt nicht garantiert. Der Bestätigungston hängt von den Toneinstellungen des Geräts ab.
   - [x] Befehle „Punkt Rot“ und „Punkt Blau“ ohne freie Punkteingabe
   - [x] Mindestkonfidenz, Erkennungs-Pause und Visualisierung
   - [x] System-Bestätigungston und Haptik bei gebuchtem Punkt

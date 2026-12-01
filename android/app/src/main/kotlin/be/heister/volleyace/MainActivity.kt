@@ -4,7 +4,9 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.OpenableColumns
+import android.speech.SpeechRecognizer
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
@@ -28,6 +30,15 @@ class MainActivity : FlutterActivity() {
 
 	override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
 		super.configureFlutterEngine(flutterEngine)
+		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "be.heister.volleyace/voice")
+			.setMethodCallHandler { call, result ->
+				if (call.method == "isOnDeviceRecognitionAvailable") {
+					result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+						SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+				} else {
+					result.notImplemented()
+				}
+			}
 		vaceChannel = MethodChannel(
 			flutterEngine.dartExecutor.binaryMessenger,
 			vaceChannelName,
