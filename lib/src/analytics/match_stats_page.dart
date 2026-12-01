@@ -4758,16 +4758,14 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
         ),
         actions: [
           if (defaultTargetPlatform == TargetPlatform.android)
-            TextButton.icon(
+            IconButton(
               key: const ValueKey('toggle-voice-control'),
+              tooltip: _voiceControlEnabled
+                  ? 'Sprachsteuerung aus'
+                  : 'Sprachsteuerung ein',
               onPressed: () => _toggleVoiceControl(match),
               icon: Icon(
                 _voiceControlEnabled ? Icons.mic : Icons.mic_off,
-              ),
-              label: Text(
-                _voiceControlEnabled
-                    ? 'Sprachsteuerung aus'
-                    : 'Sprachsteuerung ein',
               ),
             ),
           IconButton(

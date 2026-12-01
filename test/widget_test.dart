@@ -2463,6 +2463,55 @@ void main() {
     expect(updated.left.players.last.number, 10);
   });
 
+  testWidgets('voice button stays visible and rotation setup can be cancelled',
+      (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final database =
+        await databaseFactoryMemory.openDatabase('voice-rotation.db');
+    addTearDown(database.close);
+    final start = DateTime(2026, 11, 30, 18);
+    await tester.runAsync(() => MatchStatsRepository(database).save(
+          MatchStatsState(matches: [
+            MatchGame(
+              id: 78,
+              createdAt: start,
+              location: 'Halle',
+              opponentTeam: 'Team Rot',
+              matchDateTime: start,
+              matchTag: '',
+              matchType: 'Liga',
+              players: const [],
+              events: const [],
+            ),
+          ]),
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+        database: database,
+        initialMatchId: 78,
+        initialSection: 'scoring',
+      ),
+    ));
+    await _pumpUi(tester);
+
+    expect(find.byKey(const ValueKey('toggle-voice-control')), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('match-rotation-setup-button')),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.byKey(const ValueKey('match-rotation-setup-button')),
+    );
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('cancel-rotation-setup')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cancel-rotation-setup')));
+    await _pumpUi(tester);
+    expect(find.text('Punktewertung'), findsOneWidget);
+  });
+
   testWidgets(
       'large score overlay opens in portrait and landscape and closes on tap', (
     WidgetTester tester,
