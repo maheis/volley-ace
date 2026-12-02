@@ -2529,7 +2529,11 @@ void main() {
     expect(button, findsOneWidget);
     expect(tester.getRect(button).overlaps(const Rect.fromLTWH(0, 0, 640, 360)),
         isTrue);
-    expect(tester.getSize(button).width, greaterThan(0));
+    final landscapeVoiceRect = tester.getRect(button);
+    final landscapeRotationRect =
+        tester.getRect(find.byKey(const ValueKey('rotation-setup-button')));
+    expect(landscapeVoiceRect.top, lessThan(60));
+    expect(landscapeRotationRect.top, lessThan(60));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.binding.setSurfaceSize(const Size(360, 640));
     await tester.pumpWidget(MaterialApp(
@@ -2543,6 +2547,13 @@ void main() {
     expect(button, findsOneWidget);
     expect(tester.getRect(button).overlaps(const Rect.fromLTWH(0, 0, 360, 640)),
         isTrue);
+    expect(landscapeVoiceRect.size, tester.getRect(button).size);
+    final portraitRotationRect =
+        tester.getRect(find.byKey(const ValueKey('rotation-setup-button')));
+    expect(landscapeRotationRect.width,
+        greaterThanOrEqualTo(portraitRotationRect.width));
+    expect(landscapeRotationRect.height, portraitRotationRect.height);
+    expect(landscapeRotationRect.width, greaterThanOrEqualTo(48));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -2587,11 +2598,11 @@ void main() {
       await tester.pump();
     }
 
-    Future<void> result(String words) => notify(
+    Future<void> result(String words, {double confidence = 0.9}) => notify(
         'textRecognition',
         jsonEncode({
           'alternates': [
-            {'recognizedWords': words, 'confidence': 0.9}
+            {'recognizedWords': words, 'confidence': confidence}
           ],
           'resultType': 2,
         }));
@@ -2611,7 +2622,7 @@ void main() {
     expect(calls.where((call) => call.method == 'listen'), hasLength(2));
     expect(calls.where((call) => call.method == 'cancel'), isEmpty);
     await notify('notifyStatus', 'listening');
-    await result('Punkt Rot');
+    await result('Punkt Rot', confidence: -1);
     expect(
         find.descendant(
             of: find.byKey(const ValueKey('rot-score-panel')),
@@ -2631,7 +2642,26 @@ void main() {
         const Offset(300, 0), 1000);
     await _pumpUi(tester);
     await notify('notifyStatus', 'listening');
-    await result('Punkt Blau');
+    await notify(
+        'textRecognition',
+        jsonEncode({
+          'alternates': [
+            {'recognizedWords': 'Punkt Blau', 'confidence': -1},
+            {'recognizedWords': 'Punkt Rot', 'confidence': -1},
+          ],
+          'resultType': 2,
+        }));
+    await _pumpUi(tester);
+    expect(find.text('Punkt nicht eindeutig erkannt'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('blau-score-panel')),
+            matching: find.text('0')),
+        findsOneWidget);
+    await notify('notifyStatus', 'done');
+    await tester.pump(const Duration(milliseconds: 600));
+    await notify('notifyStatus', 'listening');
+    await result('Punkt Blau', confidence: 0);
     expect(
         find.descendant(
             of: find.byKey(const ValueKey('blau-score-panel')),

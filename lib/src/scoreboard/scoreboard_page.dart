@@ -21,7 +21,10 @@ import '../theme/app_palette.dart';
 enum VoicePointSide { red, blue }
 
 VoicePointSide? parseVoicePointCommand(String text, {double confidence = 1}) {
-  if (!confidence.isFinite || confidence < 0.65) return null;
+  if (!confidence.isFinite ||
+      (confidence != -1 && confidence != 0 && confidence < 0.65)) {
+    return null;
+  }
   final normalized = text.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
   if (normalized == 'punkt rot') return VoicePointSide.red;
   if (normalized == 'punkt blau') return VoicePointSide.blue;
@@ -366,12 +369,19 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     }
     final side = parseVoicePointCommand(result.recognizedWords,
         confidence: result.confidence);
-    if (side == null) return;
-    if (result.alternates.skip(1).any((alternative) {
-      final other = parseVoicePointCommand(alternative.recognizedWords,
-          confidence: alternative.confidence);
-      return other != null && other != side;
-    })) {
+    final ambiguous = side != null &&
+        result.alternates.skip(1).any((alternative) {
+          final other = parseVoicePointCommand(alternative.recognizedWords,
+              confidence: alternative.confidence);
+          return other != null && other != side;
+        });
+    if (side == null || ambiguous) {
+      if (result.recognizedWords.toLowerCase().trim().startsWith('punkt')) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+              const SnackBar(content: Text('Punkt nicht eindeutig erkannt')));
+      }
       return;
     }
     final color = side == VoicePointSide.red ? _red : _blue;
@@ -1208,50 +1218,44 @@ class _ScoreboardPageState extends State<ScoreboardPage>
 
   @override
   Widget build(BuildContext context) {
-    final isAndroidLandscape =
-        Theme.of(context).platform == TargetPlatform.android &&
-            MediaQuery.orientationOf(context) == Orientation.landscape;
-
     return Scaffold(
-      appBar: isAndroidLandscape
-          ? null
-          : AppBar(
-              centerTitle: true,
-              title: _rotationSetupButton(),
-              actions: [
-                if (Theme.of(context).platform == TargetPlatform.android)
-                  _voiceButton(),
-                IconButton(
-                  key: const ValueKey('save-scoreboard-button'),
-                  tooltip: 'Stand speichern',
-                  onPressed: _saveCurrentStateSnapshot,
-                  icon: const Icon(Icons.save_outlined),
-                ),
-                IconButton(
-                  key: const ValueKey('load-scoreboard-button'),
-                  tooltip: 'Stand laden',
-                  onPressed: _openSnapshotLoader,
-                  icon: const Icon(Icons.folder_open),
-                ),
-                IconButton(
-                  key: const ValueKey('import-scoreboard-button'),
-                  tooltip: 'Punktestand importieren',
-                  onPressed: _importSnapshot,
-                  icon: const Icon(Icons.file_upload_outlined),
-                ),
-                IconButton(
-                  key: const ValueKey('history-appbar-button'),
-                  tooltip: 'Punkteverlauf',
-                  onPressed: _openHistoryPage,
-                  icon: const Icon(Icons.history),
-                ),
-                IconButton(
-                  tooltip: 'Reset',
-                  onPressed: _reset,
-                  icon: const Icon(Icons.restart_alt),
-                ),
-              ],
-            ),
+      appBar: AppBar(
+        centerTitle: true,
+        title: _rotationSetupButton(),
+        actions: [
+          if (Theme.of(context).platform == TargetPlatform.android)
+            _voiceButton(),
+          IconButton(
+            key: const ValueKey('save-scoreboard-button'),
+            tooltip: 'Stand speichern',
+            onPressed: _saveCurrentStateSnapshot,
+            icon: const Icon(Icons.save_outlined),
+          ),
+          IconButton(
+            key: const ValueKey('load-scoreboard-button'),
+            tooltip: 'Stand laden',
+            onPressed: _openSnapshotLoader,
+            icon: const Icon(Icons.folder_open),
+          ),
+          IconButton(
+            key: const ValueKey('import-scoreboard-button'),
+            tooltip: 'Punktestand importieren',
+            onPressed: _importSnapshot,
+            icon: const Icon(Icons.file_upload_outlined),
+          ),
+          IconButton(
+            key: const ValueKey('history-appbar-button'),
+            tooltip: 'Punkteverlauf',
+            onPressed: _openHistoryPage,
+            icon: const Icon(Icons.history),
+          ),
+          IconButton(
+            tooltip: 'Reset',
+            onPressed: _reset,
+            icon: const Icon(Icons.restart_alt),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: !_isLoaded
             ? const Center(child: CircularProgressIndicator())
@@ -1297,9 +1301,6 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     return LayoutBuilder(
       builder: (context, constraints) {
         final isLandscape = constraints.maxWidth >= constraints.maxHeight;
-        final isAndroidLandscape = isLandscape &&
-            Theme.of(context).platform == TargetPlatform.android &&
-            MediaQuery.orientationOf(context) == Orientation.landscape;
         final scale = math
             .min(
               constraints.maxWidth / 1100,
@@ -1326,20 +1327,9 @@ class _ScoreboardPageState extends State<ScoreboardPage>
                     mainAxisSize: MainAxisSize.max,
                     children: [
                       if (isLandscape)
-                        Expanded(
+                        const Expanded(
                           flex: 1,
-                          child: isAndroidLandscape
-                              ? Align(
-                                  alignment: Alignment.topCenter,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Row(children: [
-                                      _rotationSetupButton(),
-                                      _voiceButton(),
-                                    ]),
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
+                          child: SizedBox.shrink(),
                         ),
                       Expanded(
                         flex: 5,
@@ -1475,7 +1465,7 @@ class _ScoreboardPageState extends State<ScoreboardPage>
                       child: _ScorePanel(
                         score: _leftPoints,
                         color: _leftColor,
-                        label: 'blau',
+                        label: _leftColor == _blue ? 'blau' : 'rot',
                         fontSize: 300 * cardScale,
                         borderRadius: 12 * cardScale,
                         onSwipeDown: () => _addPoint(left: true),
@@ -1491,7 +1481,7 @@ class _ScoreboardPageState extends State<ScoreboardPage>
                       child: _ScorePanel(
                         score: _rightPoints,
                         color: _rightColor,
-                        label: 'rot',
+                        label: _rightColor == _blue ? 'blau' : 'rot',
                         fontSize: 300 * cardScale,
                         borderRadius: 12 * cardScale,
                         onSwipeDown: () => _addPoint(left: false),
@@ -1514,7 +1504,7 @@ class _ScoreboardPageState extends State<ScoreboardPage>
                     child: _ScorePanel(
                       score: _leftPoints,
                       color: _leftColor,
-                      label: 'blau',
+                      label: _leftColor == _blue ? 'blau' : 'rot',
                       fontSize: 300 * cardScale,
                       borderRadius: 12 * cardScale,
                       onSwipeDown: () => _addPoint(left: true),
@@ -1528,7 +1518,7 @@ class _ScoreboardPageState extends State<ScoreboardPage>
                     child: _ScorePanel(
                       score: _rightPoints,
                       color: _rightColor,
-                      label: 'rot',
+                      label: _rightColor == _blue ? 'blau' : 'rot',
                       fontSize: 300 * cardScale,
                       borderRadius: 12 * cardScale,
                       onSwipeDown: () => _addPoint(left: false),
@@ -1670,7 +1660,7 @@ class _SetWins extends StatelessWidget {
           _SetNumber(
             value: leftSets,
             color: leftColor,
-            label: 'blau',
+            label: leftColor == AppPalette.blue ? 'blau' : 'rot',
             tileWidth: tileWidth,
             tileHeight: tileHeight,
             fontSize: fontSize,
@@ -1682,7 +1672,7 @@ class _SetWins extends StatelessWidget {
           _SetNumber(
             value: rightSets,
             color: rightColor,
-            label: 'rot',
+            label: rightColor == AppPalette.blue ? 'blau' : 'rot',
             tileWidth: tileWidth,
             tileHeight: tileHeight,
             fontSize: fontSize,

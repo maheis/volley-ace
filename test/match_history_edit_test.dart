@@ -15,7 +15,10 @@ void main() {
     expect(parseVoicePointCommand('Punkt Blau und weiter'), isNull);
     expect(parseVoicePointCommand('Punkt Blue'), isNull);
     expect(parseVoicePointCommand('Rückgängig'), isNull);
-    expect(parseVoicePointCommand('Punkt Rot', confidence: 0), isNull);
+    expect(
+        parseVoicePointCommand('Punkt Rot', confidence: 0), VoicePointSide.red);
+    expect(parseVoicePointCommand('Punkt Blau', confidence: -1),
+        VoicePointSide.blue);
     expect(parseVoicePointCommand('Punkt Rot', confidence: 0.64), isNull);
   });
 
