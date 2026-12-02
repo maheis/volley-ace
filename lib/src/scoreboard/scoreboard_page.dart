@@ -25,7 +25,12 @@ VoicePointSide? parseVoicePointCommand(String text, {double confidence = 1}) {
       (confidence != -1 && confidence != 0 && confidence < 0.65)) {
     return null;
   }
-  final normalized = text.toLowerCase().trim().replaceAll(RegExp(r'\s+'), ' ');
+  final normalized = text
+      .toLowerCase()
+      .trim()
+      .replaceAll(RegExp(r'[.!?,]+$'), '')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
   if (normalized == 'punkt rot') return VoicePointSide.red;
   if (normalized == 'punkt blau') return VoicePointSide.blue;
   return null;
@@ -312,8 +317,16 @@ class _ScoreboardPageState extends State<ScoreboardPage>
 
   void _onVoiceError(SpeechRecognitionError error) {
     if (!mounted || !_voiceEnabled) return;
-    if (error.errorMsg == 'error_no_match' ||
-        error.errorMsg == 'error_speech_timeout') {
+    if (error.errorMsg == 'error_no_match') {
+      ScaffoldMessenger.of(context)
+        ..removeCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('Sprachbefehl nicht erkannt'),
+        ));
+      return;
+    }
+    if (error.errorMsg == 'error_speech_timeout') {
       return;
     }
     final message = error.errorMsg == 'error_client'
@@ -370,17 +383,25 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     final side = parseVoicePointCommand(result.recognizedWords,
         confidence: result.confidence);
     final ambiguous = side != null &&
+        result.confidence > 0 &&
         result.alternates.skip(1).any((alternative) {
           final other = parseVoicePointCommand(alternative.recognizedWords,
               confidence: alternative.confidence);
-          return other != null && other != side;
+          return other != null &&
+              other != side &&
+              alternative.confidence > 0 &&
+              alternative.confidence >= result.confidence - 0.05;
         });
     if (side == null || ambiguous) {
-      if (result.recognizedWords.toLowerCase().trim().startsWith('punkt')) {
+      final words = result.recognizedWords.trim();
+      if (words.isNotEmpty) {
         ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-              const SnackBar(content: Text('Punkt nicht eindeutig erkannt')));
+          ..removeCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text('Nicht gebucht: $words',
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+          ));
       }
       return;
     }
@@ -392,7 +413,7 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     unawaited(SystemSound.play(SystemSoundType.alert));
     final label = side == VoicePointSide.red ? 'Punkt Rot' : 'Punkt Blau';
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..removeCurrentSnackBar()
       ..showSnackBar(SnackBar(
         backgroundColor: color,
         duration: const Duration(seconds: 2),

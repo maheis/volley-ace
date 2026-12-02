@@ -289,6 +289,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] Aufstellung zum Zeitpunkt des Eintrags für jeden Verlaufseintrag aufrufbar
 - [x] Satzstart und Satzende im Verlauf aufnehmen
 - [ ] punktetafel mit soundboard und teams anfeuern oder sprüche drücken!
+- [ ] soundboard
 
 ## Linux-Installation
 

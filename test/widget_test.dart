@@ -2611,6 +2611,14 @@ void main() {
     await notify(
         'notifyError',
         jsonEncode({
+          'errorMsg': 'error_no_match',
+          'permanent': true,
+        }));
+    await _pumpUi(tester);
+    expect(find.text('Sprachbefehl nicht erkannt'), findsOneWidget);
+    await notify(
+        'notifyError',
+        jsonEncode({
           'errorMsg': 'error_speech_timeout',
           'permanent': true,
         }));
@@ -2622,6 +2630,7 @@ void main() {
     expect(calls.where((call) => call.method == 'listen'), hasLength(2));
     expect(calls.where((call) => call.method == 'cancel'), isEmpty);
     await notify('notifyStatus', 'listening');
+    await notify('notifyStatus', 'notListening');
     await result('Punkt Rot', confidence: -1);
     expect(
         find.descendant(
@@ -2646,13 +2655,13 @@ void main() {
         'textRecognition',
         jsonEncode({
           'alternates': [
-            {'recognizedWords': 'Punkt Blau', 'confidence': -1},
-            {'recognizedWords': 'Punkt Rot', 'confidence': -1},
+            {'recognizedWords': 'Punkt Blau', 'confidence': 0.9},
+            {'recognizedWords': 'Punkt Rot', 'confidence': 0.88},
           ],
           'resultType': 2,
         }));
     await _pumpUi(tester);
-    expect(find.text('Punkt nicht eindeutig erkannt'), findsOneWidget);
+    expect(find.text('Nicht gebucht: Punkt Blau'), findsOneWidget);
     expect(
         find.descendant(
             of: find.byKey(const ValueKey('blau-score-panel')),
@@ -2661,12 +2670,21 @@ void main() {
     await notify('notifyStatus', 'done');
     await tester.pump(const Duration(milliseconds: 600));
     await notify('notifyStatus', 'listening');
-    await result('Punkt Blau', confidence: 0);
+    await notify(
+        'textRecognition',
+        jsonEncode({
+          'alternates': [
+            {'recognizedWords': 'Punkt Blau.', 'confidence': -1},
+            {'recognizedWords': 'Punkt Rot', 'confidence': -1},
+          ],
+          'resultType': 2,
+        }));
     expect(
         find.descendant(
             of: find.byKey(const ValueKey('blau-score-panel')),
             matching: find.text('1')),
         findsOneWidget);
+    expect(find.text('Punkt Blau gebucht'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
     await _pumpUi(tester);
     await result('Punkt Rot');

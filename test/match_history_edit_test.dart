@@ -9,6 +9,8 @@ void main() {
   test('voice point commands require exact red or blue phrases', () {
     expect(parseVoicePointCommand('Punkt Rot'), VoicePointSide.red);
     expect(parseVoicePointCommand('punkt blau'), VoicePointSide.blue);
+    expect(parseVoicePointCommand('Punkt Rot.'), VoicePointSide.red);
+    expect(parseVoicePointCommand('Punkt Blau!'), VoicePointSide.blue);
     expect(parseVoicePointCommand('Punkt Grün'), isNull);
     expect(parseVoicePointCommand('Punkt'), isNull);
     expect(parseVoicePointCommand('Punkt Rot bitte'), isNull);
