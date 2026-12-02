@@ -293,7 +293,8 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     await _disableVoice();
     if (mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+        ..removeCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -310,10 +311,12 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     if (!mounted || !_voiceEnabled) return;
     if (error.errorMsg == 'error_no_match' ||
         error.errorMsg == 'error_speech_timeout') {
-      _scheduleVoiceRestart();
-    } else {
-      unawaited(_voiceFailure('Sprachsteuerung beendet: ${error.errorMsg}'));
+      return;
     }
+    final message = error.errorMsg == 'error_client'
+        ? 'Spracherkennung wurde von Android beendet. Bitte erneut einschalten.'
+        : 'Sprachsteuerung beendet: ${error.errorMsg}';
+    unawaited(_voiceFailure(message));
   }
 
   void _scheduleVoiceRestart() {
@@ -321,16 +324,9 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     final generation = _voiceGeneration;
     _voiceRestartTimer = Timer(const Duration(milliseconds: 500), () {
       if (mounted && _voiceEnabled && generation == _voiceGeneration) {
-        unawaited(_restartVoiceListening(generation));
+        unawaited(_startVoiceListening(generation));
       }
     });
-  }
-
-  Future<void> _restartVoiceListening(int generation) async {
-    await _VoiceDispatcher.speech.cancel();
-    if (mounted && _voiceEnabled && generation == _voiceGeneration) {
-      await _startVoiceListening(generation);
-    }
   }
 
   Future<void> _startVoiceListening(int generation) async {
@@ -349,8 +345,6 @@ class _ScoreboardPageState extends State<ScoreboardPage>
           onDevice: true,
           listenMode: ListenMode.confirmation,
           cancelOnError: false,
-          pauseFor: const Duration(seconds: 2),
-          listenFor: const Duration(minutes: 5),
         ),
         onResult: (result) => _onVoiceResult(result, generation),
       );

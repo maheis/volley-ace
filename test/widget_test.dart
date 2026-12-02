@@ -2576,6 +2576,7 @@ void main() {
     expect(calls.where((call) => call.method == 'initialize'), hasLength(1));
     final listen = calls.lastWhere((call) => call.method == 'listen');
     expect((listen.arguments as Map)['onDevice'], isTrue);
+    expect((listen.arguments as Map)['pauseFor'], isNull);
 
     Future<void> notify(String method, String argument) async {
       await messenger.handlePlatformMessage(
@@ -2596,6 +2597,20 @@ void main() {
         }));
 
     await notify('notifyStatus', 'listening');
+    await notify(
+        'notifyError',
+        jsonEncode({
+          'errorMsg': 'error_speech_timeout',
+          'permanent': true,
+        }));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(calls.where((call) => call.method == 'listen'), hasLength(1));
+    await notify('notifyStatus', 'notListening');
+    await notify('notifyStatus', 'doneNoResult');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(calls.where((call) => call.method == 'listen'), hasLength(2));
+    expect(calls.where((call) => call.method == 'cancel'), isEmpty);
+    await notify('notifyStatus', 'listening');
     await result('Punkt Rot');
     expect(
         find.descendant(
@@ -2610,6 +2625,8 @@ void main() {
         findsOneWidget);
     await notify('notifyStatus', 'done');
     await tester.pump(const Duration(milliseconds: 600));
+    expect(calls.where((call) => call.method == 'listen'), hasLength(3));
+    expect(calls.where((call) => call.method == 'cancel'), isEmpty);
     await tester.fling(find.byKey(const ValueKey('set-score-area')),
         const Offset(300, 0), 1000);
     await _pumpUi(tester);
@@ -2640,6 +2657,25 @@ void main() {
             matching: find.text('1')),
         findsOneWidget);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
+    await _pumpUi(tester);
+    await notify('notifyStatus', 'listening');
+    await notify(
+        'notifyError',
+        jsonEncode({
+          'errorMsg': 'error_client',
+          'permanent': true,
+        }));
+    await _pumpUi(tester);
+    expect(
+        find.text(
+            'Spracherkennung wurde von Android beendet. Bitte erneut einschalten.'),
+        findsOneWidget);
+    final listenCount = calls.where((call) => call.method == 'listen').length;
+    await notify('notifyStatus', 'doneNoResult');
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+        calls.where((call) => call.method == 'listen'), hasLength(listenCount));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
