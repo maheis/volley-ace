@@ -19,6 +19,23 @@ class TrainingAttendance {
   static const String unexcused = 'unexcused';
 }
 
+class _TrainingAttendanceMember {
+  _TrainingAttendanceMember({
+    required this.rosterKey,
+    required this.attendanceKey,
+    required this.name,
+    required this.number,
+    required this.memberNumber,
+  }) : attendanceKeys = <String>[attendanceKey];
+
+  final String rosterKey;
+  final String attendanceKey;
+  final String name;
+  final int? number;
+  final int? memberNumber;
+  final List<String> attendanceKeys;
+}
+
 class TrainingExercise {
   static const List<String> types = <String>[
     'Aufwärmen',
@@ -103,6 +120,8 @@ class TrainingSession {
     required this.exercises,
     required this.attendance,
     required this.comments,
+    this.attendancePlayerRoster = const <String>[],
+    this.attendanceRosterInitialized = false,
     this.guests = const <String>[],
     this.trainingPlanId,
     this.trainingPlanIds,
@@ -119,6 +138,8 @@ class TrainingSession {
   final List<TrainingExercise> exercises;
   final Map<String, String> attendance;
   final Map<String, String> comments;
+  final List<String> attendancePlayerRoster;
+  final bool attendanceRosterInitialized;
   final List<String> guests;
   final int? trainingPlanId;
   final List<int>? trainingPlanIds;
@@ -135,6 +156,8 @@ class TrainingSession {
         'exercises': exercises.map((exercise) => exercise.toJson()).toList(),
         'attendance': attendance,
         'comments': comments,
+        'attendancePlayerRoster': attendancePlayerRoster,
+        'attendanceRosterInitialized': attendanceRosterInitialized,
         'guests': guests,
         'trainingPlanId': trainingPlanId,
         'trainingPlanIds': trainingPlanIds ??
@@ -153,6 +176,9 @@ class TrainingSession {
     }
 
     final storedGuests = data['guests'];
+    final storedAttendancePlayerRoster = data['attendancePlayerRoster'];
+    final attendanceRosterInitialized =
+        data['attendanceRosterInitialized'] == true;
 
     final storedExercises = data['exercises'];
 
@@ -193,6 +219,10 @@ class TrainingSession {
           : <TrainingExercise>[],
       attendance: readMap('attendance'),
       comments: readMap('comments'),
+      attendancePlayerRoster: storedAttendancePlayerRoster is List
+          ? storedAttendancePlayerRoster.whereType<String>().toList()
+          : <String>[],
+      attendanceRosterInitialized: attendanceRosterInitialized,
       guests: storedGuests is List
           ? storedGuests.whereType<String>().toList()
           : <String>[],
@@ -349,6 +379,37 @@ class _TrainingPageState extends State<TrainingPage> {
               1;
       _isLoaded = true;
     });
+    var rosterSnapshotsInitialized = false;
+    for (final session in List<TrainingSession>.of(_sessions)) {
+      if (session.attendanceRosterInitialized || _teamIds(session).isEmpty) {
+        continue;
+      }
+      final roster = _playerAttendanceMembers(_teamsFor(session))
+          .map((member) => member.rosterKey)
+          .toList();
+      _replaceSession(
+        TrainingSession(
+          id: session.id,
+          name: session.name,
+          teamId: session.teamId,
+          teamIds: session.teamIds,
+          date: session.date,
+          location: session.location,
+          duration: session.duration,
+          description: session.description,
+          attendance: session.attendance,
+          comments: session.comments,
+          attendancePlayerRoster: roster,
+          attendanceRosterInitialized: true,
+          guests: session.guests,
+          exercises: session.exercises,
+          trainingPlanId: session.trainingPlanId,
+          trainingPlanIds: session.trainingPlanIds,
+        ),
+      );
+      rosterSnapshotsInitialized = true;
+    }
+    if (rosterSnapshotsInitialized) await _persist();
     final initialSession = widget.initialSessionId == null
         ? null
         : _sessions.cast<TrainingSession?>().firstWhere(
@@ -413,6 +474,8 @@ class _TrainingPageState extends State<TrainingPage> {
       description: source.description,
       attendance: const <String, String>{},
       comments: const <String, String>{},
+      attendancePlayerRoster: source.attendancePlayerRoster,
+      attendanceRosterInitialized: source.attendanceRosterInitialized,
       guests: const <String>[],
       exercises: source.exercises
           .map(
@@ -517,6 +580,8 @@ class _TrainingPageState extends State<TrainingPage> {
         description: source.description,
         attendance: source.attendance,
         comments: source.comments,
+        attendancePlayerRoster: source.attendancePlayerRoster,
+        attendanceRosterInitialized: source.attendanceRosterInitialized,
         guests: source.guests,
         exercises: source.exercises,
         trainingPlanId: source.trainingPlanId,
@@ -580,14 +645,70 @@ class _TrainingPageState extends State<TrainingPage> {
 
   void _openMatrix(TrainingSession session) {
     if (_teamFor(session) == null) return;
+    final teams = _teamsFor(session);
+    final players = _playerAttendanceMembers(teams);
+    final members = [
+      ..._coachAttendanceMembers(teams),
+      ...players,
+    ];
+    final knownRoster = session.attendancePlayerRoster.toSet();
+    final attendance = Map<String, String>.from(session.attendance);
+    final comments = Map<String, String>.from(session.comments);
+    for (final member in members) {
+      for (final alias in member.attendanceKeys) {
+        if (alias == member.attendanceKey) continue;
+        if (!attendance.containsKey(member.attendanceKey) &&
+            attendance.containsKey(alias)) {
+          attendance[member.attendanceKey] = attendance[alias]!;
+        }
+        if (!comments.containsKey(member.attendanceKey) &&
+            comments.containsKey(alias)) {
+          comments[member.attendanceKey] = comments[alias]!;
+        }
+      }
+    }
+    if (knownRoster.isNotEmpty) {
+      for (final player in players) {
+        if (!knownRoster.contains(player.rosterKey)) {
+          comments.putIfAbsent(
+            player.attendanceKey,
+            () => 'neu angelegter Spieler',
+          );
+        }
+      }
+    }
+    final roster = <String>{
+      ...knownRoster,
+      ...players.map((member) => member.rosterKey),
+    }.toList();
+    final updated = TrainingSession(
+      id: session.id,
+      name: session.name,
+      teamId: session.teamId,
+      teamIds: session.teamIds,
+      date: session.date,
+      location: session.location,
+      duration: session.duration,
+      description: session.description,
+      attendance: attendance,
+      comments: comments,
+      attendancePlayerRoster: roster,
+      attendanceRosterInitialized: true,
+      guests: session.guests,
+      exercises: session.exercises,
+      trainingPlanId: session.trainingPlanId,
+      trainingPlanIds: session.trainingPlanIds,
+    );
     setState(() {
-      _activeSession = session;
+      _replaceSession(updated);
+      _activeSession = updated;
       _activeView = 'matrix';
-      _attendance = Map<String, String>.from(session.attendance);
-      _comments = Map<String, String>.from(session.comments);
-      _guests = List<String>.from(session.guests);
-      _trainingDate = session.date;
+      _attendance = attendance;
+      _comments = comments;
+      _guests = List<String>.from(updated.guests);
+      _trainingDate = updated.date;
     });
+    unawaited(_persist());
   }
 
   Team? _teamFor(TrainingSession session) {
@@ -608,6 +729,78 @@ class _TrainingPageState extends State<TrainingPage> {
     return _teams.where((team) => teamIds.contains(team.id)).toList();
   }
 
+  List<_TrainingAttendanceMember> _playerAttendanceMembers(
+    Iterable<Team> teams,
+  ) {
+    final members = <String, _TrainingAttendanceMember>{};
+    for (final team in teams) {
+      for (final player in team.players) {
+        final rosterKey = player.personId == null
+            ? 'team:${team.id}:player:${player.id}'
+            : 'person:${player.personId}';
+        final attendanceKey = 'player:${player.id}';
+        final person =
+            _people.where((entry) => entry.id == player.personId).firstOrNull;
+        final existing = members[rosterKey];
+        if (existing != null) {
+          existing.attendanceKeys.add(attendanceKey);
+          continue;
+        }
+        members[rosterKey] = _TrainingAttendanceMember(
+          rosterKey: rosterKey,
+          attendanceKey: attendanceKey,
+          name: person?.visibleName ?? player.name,
+          number: player.number,
+          memberNumber: player.memberNumber ?? person?.memberNumber,
+        );
+      }
+    }
+    return members.values.toList()
+      ..sort((first, second) {
+        final nameComparison =
+            first.name.toLowerCase().compareTo(second.name.toLowerCase());
+        return nameComparison != 0
+            ? nameComparison
+            : first.rosterKey.compareTo(second.rosterKey);
+      });
+  }
+
+  List<_TrainingAttendanceMember> _coachAttendanceMembers(
+    Iterable<Team> teams,
+  ) {
+    final members = <String, _TrainingAttendanceMember>{};
+    for (final team in teams) {
+      for (final coach in team.coaches) {
+        final rosterKey = coach.personId == null
+            ? 'team:${team.id}:coach:${coach.id}'
+            : 'person:${coach.personId}';
+        final attendanceKey = 'coach:${coach.id}';
+        final person =
+            _people.where((entry) => entry.id == coach.personId).firstOrNull;
+        final existing = members[rosterKey];
+        if (existing != null) {
+          existing.attendanceKeys.add(attendanceKey);
+          continue;
+        }
+        members[rosterKey] = _TrainingAttendanceMember(
+          rosterKey: rosterKey,
+          attendanceKey: attendanceKey,
+          name: person?.visibleName ?? coach.name,
+          number: null,
+          memberNumber: coach.memberNumber ?? person?.memberNumber,
+        );
+      }
+    }
+    return members.values.toList()
+      ..sort((first, second) {
+        final nameComparison =
+            first.name.toLowerCase().compareTo(second.name.toLowerCase());
+        return nameComparison != 0
+            ? nameComparison
+            : first.rosterKey.compareTo(second.rosterKey);
+      });
+  }
+
   Future<void> _selectTeam(Team team) async {
     final session = _activeSession;
     if (session == null) return;
@@ -615,6 +808,22 @@ class _TrainingPageState extends State<TrainingPage> {
     if (!teamIds.add(team.id)) {
       teamIds.remove(team.id);
     }
+    final rosterMembers = _playerAttendanceMembers(
+      _teams.where((candidate) => teamIds.contains(candidate.id)),
+    );
+    final comments = Map<String, String>.from(session.comments);
+    final knownRoster = session.attendancePlayerRoster.toSet();
+    if (session.attendanceRosterInitialized || knownRoster.isNotEmpty) {
+      for (final member in rosterMembers) {
+        if (!knownRoster.contains(member.rosterKey)) {
+          comments.putIfAbsent(
+            member.attendanceKey,
+            () => 'neu angelegter Spieler',
+          );
+        }
+      }
+    }
+    knownRoster.addAll(rosterMembers.map((member) => member.rosterKey));
     final updated = TrainingSession(
       id: session.id,
       name: session.name,
@@ -625,7 +834,9 @@ class _TrainingPageState extends State<TrainingPage> {
       duration: session.duration,
       description: session.description,
       attendance: session.attendance,
-      comments: session.comments,
+      comments: comments,
+      attendancePlayerRoster: knownRoster.toList(),
+      attendanceRosterInitialized: true,
       guests: session.guests,
       exercises: session.exercises,
       trainingPlanId: session.trainingPlanId,
@@ -657,6 +868,8 @@ class _TrainingPageState extends State<TrainingPage> {
       description: session.description,
       attendance: _attendance,
       comments: _comments,
+      attendancePlayerRoster: session.attendancePlayerRoster,
+      attendanceRosterInitialized: session.attendanceRosterInitialized,
       guests: _guests,
       exercises: session.exercises,
       trainingPlanId: session.trainingPlanId,
@@ -688,6 +901,8 @@ class _TrainingPageState extends State<TrainingPage> {
       description: description ?? session.description,
       attendance: session.attendance,
       comments: session.comments,
+      attendancePlayerRoster: session.attendancePlayerRoster,
+      attendanceRosterInitialized: session.attendanceRosterInitialized,
       guests: session.guests,
       exercises: session.exercises,
       trainingPlanId: session.trainingPlanId,
@@ -919,6 +1134,8 @@ class _TrainingPageState extends State<TrainingPage> {
       description: session.description,
       attendance: session.attendance,
       comments: session.comments,
+      attendancePlayerRoster: session.attendancePlayerRoster,
+      attendanceRosterInitialized: session.attendanceRosterInitialized,
       guests: session.guests,
       exercises: exercises,
       trainingPlanId: planIds.isEmpty ? null : planIds.first,
@@ -1117,6 +1334,8 @@ class _TrainingPageState extends State<TrainingPage> {
         description: session.description,
         attendance: session.attendance,
         comments: session.comments,
+        attendancePlayerRoster: session.attendancePlayerRoster,
+        attendanceRosterInitialized: session.attendanceRosterInitialized,
         guests: session.guests,
         exercises: exercises,
         trainingPlanId: session.trainingPlanId,
@@ -1251,6 +1470,8 @@ class _TrainingPageState extends State<TrainingPage> {
       description: session.description,
       attendance: session.attendance,
       comments: session.comments,
+      attendancePlayerRoster: session.attendancePlayerRoster,
+      attendanceRosterInitialized: session.attendanceRosterInitialized,
       guests: session.guests,
       exercises: session.exercises,
       trainingPlanId: session.trainingPlanId,
@@ -1868,6 +2089,8 @@ class _TrainingPageState extends State<TrainingPage> {
 
   Widget _buildMatrix(TrainingSession session) {
     final teams = _teamsFor(session);
+    final coaches = _coachAttendanceMembers(teams);
+    final players = _playerAttendanceMembers(teams);
 
     return Scaffold(
       appBar: AppBar(
@@ -1935,26 +2158,22 @@ class _TrainingPageState extends State<TrainingPage> {
                               ),
                               _tableText('Kommentar', bold: true),
                             ]),
-                            if (teams.any((team) => team.coaches.isNotEmpty))
-                              _sectionRow('Trainer'),
-                            for (final team in teams)
-                              for (final coach in team.coaches)
-                                _attendanceRow(
-                                  'coach:${coach.id}',
-                                  coach.name,
-                                  null,
-                                  memberNumber: coach.memberNumber,
-                                ),
-                            if (teams.any((team) => team.players.isNotEmpty))
-                              _sectionRow('Spieler'),
-                            for (final team in teams)
-                              for (final player in team.players)
-                                _attendanceRow(
-                                  'player:${player.id}',
-                                  player.name,
-                                  player.number,
-                                  memberNumber: player.memberNumber,
-                                ),
+                            if (coaches.isNotEmpty) _sectionRow('Trainer'),
+                            for (final coach in coaches)
+                              _attendanceRow(
+                                coach.attendanceKey,
+                                coach.name,
+                                null,
+                                memberNumber: coach.memberNumber,
+                              ),
+                            if (players.isNotEmpty) _sectionRow('Spieler'),
+                            for (final player in players)
+                              _attendanceRow(
+                                player.attendanceKey,
+                                player.name,
+                                player.number,
+                                memberNumber: player.memberNumber,
+                              ),
                             if (_guests.isNotEmpty) _sectionRow('Gäste'),
                             for (var index = 0; index < _guests.length; index++)
                               _attendanceRow(
@@ -2065,6 +2284,7 @@ class _TrainingPageState extends State<TrainingPage> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: TextFormField(
+            key: ValueKey('attendance-comment-$key'),
             initialValue: _comments[key] ?? '',
             onChanged: (value) => unawaited(_setComment(key, value)),
             textAlign: TextAlign.left,

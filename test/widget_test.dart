@@ -4989,7 +4989,7 @@ void main() {
     expect(samples.last.points, 2);
   });
 
-  testWidgets('Training shows team attendance matrix sorted by player number', (
+  testWidgets('Training shows team attendance matrix sorted by display name', (
     WidgetTester tester,
   ) async {
     final database = await databaseFactoryMemory.openDatabase('training.db');
@@ -5106,4 +5106,202 @@ void main() {
     await _pumpUi(tester);
     expect(find.text('Trainingsinfo'), findsOneWidget);
   }, timeout: const Timeout(Duration(seconds: 20)));
+
+  testWidgets(
+      'Training attendance deduplicates teams and marks newly added players',
+      (tester) async {
+    final database = await databaseFactoryMemory.openDatabase(
+      'training-roster-sync.db',
+    );
+    final teamsRepository = TeamsRepository(database);
+    final peopleRepository = PeopleRepository(database);
+    final trainingRepository = TrainingRepository(database);
+    await tester.runAsync(() async {
+      await teamsRepository.save([
+        const Team(
+          id: 1,
+          name: 'Team A',
+          coaches: [
+            TeamCoach(
+              id: 1,
+              name: 'Mara',
+              profile: '',
+              birthDate: null,
+              position: 'Trainerin',
+              personId: 21,
+            ),
+          ],
+          players: [
+            TeamPlayer(
+              id: 1,
+              name: 'Ada',
+              number: 12,
+              birthDate: null,
+              position: '',
+              profile: '',
+              personId: 11,
+              memberNumber: 101,
+            ),
+            TeamPlayer(
+              id: 2,
+              name: 'Berta',
+              number: 3,
+              birthDate: null,
+              position: '',
+              profile: '',
+              personId: 12,
+              memberNumber: 102,
+            ),
+          ],
+        ),
+        const Team(
+          id: 2,
+          name: 'Team B',
+          coaches: [
+            TeamCoach(
+              id: 2,
+              name: 'Mara in Team B',
+              profile: '',
+              birthDate: null,
+              position: 'Trainerin',
+              personId: 21,
+            ),
+          ],
+          players: [
+            TeamPlayer(
+              id: 3,
+              name: 'Ada in Team B',
+              number: 12,
+              birthDate: null,
+              position: '',
+              profile: '',
+              personId: 11,
+              memberNumber: 101,
+            ),
+            TeamPlayer(
+              id: 4,
+              name: 'Cora',
+              number: 7,
+              birthDate: null,
+              position: '',
+              profile: '',
+              personId: 13,
+              memberNumber: 103,
+            ),
+          ],
+        ),
+      ]);
+      await peopleRepository.save([
+        const LocalPerson(
+          id: 11,
+          memberNumber: 101,
+          name: 'Ada',
+          displayName: 'Zelda',
+          isPlayer: true,
+        ),
+        const LocalPerson(
+          id: 12,
+          memberNumber: 102,
+          name: 'Berta',
+          displayName: 'Alpha',
+          isPlayer: true,
+        ),
+        const LocalPerson(
+          id: 13,
+          memberNumber: 103,
+          name: 'Cora',
+          displayName: 'Gamma',
+          isPlayer: true,
+        ),
+        const LocalPerson(
+          id: 21,
+          memberNumber: 201,
+          name: 'Mara',
+          displayName: 'Coach Mara',
+          isCoach: true,
+        ),
+      ]);
+      await trainingRepository.save([
+        TrainingSession(
+          id: 1,
+          name: 'Existing Training',
+          teamId: 1,
+          teamIds: const [1, 2],
+          date: DateTime(2026, 12, 1),
+          location: '',
+          duration: '',
+          description: '',
+          exercises: const [],
+          attendance: const {
+            'coach:2': TrainingAttendance.excused,
+            'player:3': TrainingAttendance.participating,
+          },
+          comments: const {'player:3': 'existing note'},
+          attendancePlayerRoster: const ['person:11', 'person:12'],
+          attendanceRosterInitialized: true,
+        ),
+      ]);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: TrainingPage(database: database)),
+    );
+    await _pumpUi(tester);
+    await tester.tap(find.text('Existing Training'));
+    await _pumpUi(tester);
+    await tester.tap(find.text('Teilnahme'));
+    await _pumpUi(tester);
+
+    final coachName = find.textContaining('Coach Mara', findRichText: true);
+    final adaName = find.textContaining('Zelda', findRichText: true);
+    final bertaName = find.textContaining('Alpha', findRichText: true);
+    final coraName = find.textContaining('Gamma', findRichText: true);
+    expect(coachName, findsOneWidget);
+    expect(adaName, findsOneWidget);
+    expect(bertaName, findsOneWidget);
+    expect(coraName, findsOneWidget);
+    expect(
+      tester.getTopLeft(bertaName).dy,
+      lessThan(tester.getTopLeft(coraName).dy),
+    );
+    expect(
+      tester.getTopLeft(coraName).dy,
+      lessThan(tester.getTopLeft(adaName).dy),
+    );
+    expect(
+      tester
+          .widget<Checkbox>(
+            find.byKey(
+              const ValueKey('attendance-player:1-participating'),
+            ),
+          )
+          .value,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<Checkbox>(
+            find.byKey(const ValueKey('attendance-coach:1-excused')),
+          )
+          .value,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.byKey(const ValueKey('attendance-comment-player:1')),
+          )
+          .initialValue,
+      'existing note',
+    );
+    expect(
+      tester
+          .widget<TextFormField>(
+            find.byKey(const ValueKey('attendance-comment-player:4')),
+          )
+          .initialValue,
+      'neu angelegter Spieler',
+    );
+    await database.close();
+  });
 }

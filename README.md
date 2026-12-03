@@ -290,6 +290,9 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] Satzstart und Satzende im Verlauf aufnehmen
 - [ ] punktetafel mit soundboard und teams anfeuern oder sprüche drücken!
 - [ ] soundboard
+- [x] dopplung in traingsteilnahme rausnehmen (trainer und spieler die in mehreren mannschaften sind)
+- [x] neue spieler in der mannschaft zum angelegten training hinzufügen und in den kommentar "neu angelegter spieler"
+- [x] trainingsteilnahme sortieren nach anzeigenamen
 
 ## Linux-Installation
 
