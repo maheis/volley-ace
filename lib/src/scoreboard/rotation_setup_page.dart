@@ -151,7 +151,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
       _league = league;
       final count = rotationPlayerCount(league);
       _left = _resizeTeam(_left, count);
-      _right = _resizeTeam(_right, count);
+      if (!widget.singleSideCourt) _right = _resizeTeam(_right, count);
       _consecutiveServePoints = 0;
     });
   }
@@ -439,7 +439,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
         ),
         title: Text(_showCourt ? 'Aufstellung' : 'Spielinfos'),
         actions: [
-          if (_showCourt)
+          if (_showCourt && !widget.singleSideCourt)
             IconButton(
               tooltip: 'Seiten tauschen',
               onPressed: _swapSides,
@@ -505,27 +505,30 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
           },
         ),
         const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 760) {
-              return Column(
+        if (widget.singleSideCourt)
+          _buildTeamHeader(0)
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 760) {
+                return Column(
+                  children: [
+                    _buildTeamHeader(0),
+                    const SizedBox(height: 12),
+                    _buildTeamHeader(1),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildTeamHeader(0),
-                  const SizedBox(height: 12),
-                  _buildTeamHeader(1),
+                  Expanded(child: _buildTeamHeader(0)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _buildTeamHeader(1)),
                 ],
               );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _buildTeamHeader(0)),
-                const SizedBox(width: 12),
-                Expanded(child: _buildTeamHeader(1)),
-              ],
-            );
-          },
-        ),
+            },
+          ),
       ],
     );
   }
@@ -583,27 +586,30 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth < 760) {
-              return Column(
+        if (widget.singleSideCourt)
+          _buildRosterEditor(0, count)
+        else
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth < 760) {
+                return Column(
+                  children: [
+                    _buildRosterEditor(0, count),
+                    const SizedBox(height: 12),
+                    _buildRosterEditor(1, count),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildRosterEditor(0, count),
-                  const SizedBox(height: 12),
-                  _buildRosterEditor(1, count),
+                  Expanded(child: _buildRosterEditor(0, count)),
+                  const SizedBox(width: 12),
+                  Expanded(child: _buildRosterEditor(1, count)),
                 ],
               );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _buildRosterEditor(0, count)),
-                const SizedBox(width: 12),
-                Expanded(child: _buildRosterEditor(1, count)),
-              ],
-            );
-          },
-        ),
+            },
+          ),
       ],
     );
   }

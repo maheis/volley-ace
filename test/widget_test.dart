@@ -432,6 +432,8 @@ void main() {
         find.byKey(const ValueKey('rotation-league-select')), findsOneWidget);
     expect(
         find.byKey(const ValueKey('rotation-team-select-0')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('rotation-team-select-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('save-rotation-setup')), findsOneWidget);
 
     await tester.tap(find.byTooltip('Zur Aufstellung'));
@@ -439,6 +441,10 @@ void main() {
     expect(find.text('Aufstellung'), findsOneWidget);
     expect(find.byKey(const ValueKey('rotation-court')), findsOneWidget);
     expect(find.text('Bank Blau · 0'), findsOneWidget);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('rotation-bank-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rotation-bank-1')), findsOneWidget);
   });
 
   testWidgets('match lineup setup shows one side and returns its orientation', (
@@ -456,7 +462,11 @@ void main() {
         ],
         positions: ['one', 'two', 'three'],
       ),
-      right: RotationTeamState(),
+      right: RotationTeamState(
+        name: 'Gast',
+        players: [RotationPlayer(id: 'guest', name: 'Gastspieler')],
+        positions: ['guest', null, null],
+      ),
       servingSide: 0,
     );
     RotationSetupResult? result;
@@ -489,12 +499,38 @@ void main() {
         findsOneWidget);
     expect(find.byKey(const ValueKey('rotation-position-0-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('rotation-position-1-0')), findsNothing);
+    expect(find.byTooltip('Seiten tauschen'), findsNothing);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('rotation-bank-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rotation-bank-1')), findsNothing);
+    await tester.ensureVisible(
+        find.byKey(const ValueKey('rotation-serving-side-select')));
+    await _pumpUi(tester);
+    expect(find.text('Gegner'), findsOneWidget);
+    tester
+        .widget<SegmentedButton<int>>(
+            find.byKey(const ValueKey('rotation-serving-side-select')))
+        .onSelectionChanged!({1});
+    await tester.ensureVisible(
+        find.byKey(const ValueKey('rotation-single-side-selector')));
+    await _pumpUi(tester);
     await tester.tap(find.text('Rechts'));
+    await tester.tap(find.byTooltip('Spielinfos'));
+    await _pumpUi(tester);
+    expect(
+        find.byKey(const ValueKey('rotation-team-select-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rotation-team-select-1')), findsNothing);
+    await tester.tap(find.byTooltip('Zur Aufstellung'));
+    await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('save-rotation-setup')));
     await _pumpUi(tester);
 
     expect(result?.showOnLeft, isFalse);
     expect(result?.rotation.left.positions, ['one', 'two', 'three']);
+    expect(result?.rotation.right.name, 'Gast');
+    expect(result?.rotation.right.positions, ['guest', null, null]);
+    expect(result?.rotation.servingSide, 1);
   });
 
   testWidgets('tap a court position to select or bench a player', (
@@ -2508,6 +2544,17 @@ void main() {
     );
     await _pumpUi(tester);
     expect(find.byKey(const ValueKey('cancel-rotation-setup')), findsOneWidget);
+    expect(find.byTooltip('Seiten tauschen'), findsNothing);
+    await tester.drag(
+        find
+            .descendant(
+                of: find.byType(RotationSetupPage),
+                matching: find.byType(Scrollable))
+            .first,
+        const Offset(0, -900));
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('rotation-bank-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('rotation-bank-1')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('cancel-rotation-setup')));
     await _pumpUi(tester);
     expect(find.text('Punktewertung'), findsOneWidget);
