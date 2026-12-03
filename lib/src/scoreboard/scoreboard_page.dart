@@ -127,6 +127,10 @@ class _ScoreboardPageState extends State<ScoreboardPage>
   Timer? _voiceRestartTimer;
   Timer? _voiceVisibilityTimer;
   bool _voiceResultHandled = false;
+  bool _voiceFinalReceived = false;
+  bool _voiceSessionHadError = false;
+  bool _voiceRetryPending = false;
+  int _voiceClientErrors = 0;
 
   Duration get _stopwatchDuration {
     if (_stopwatchRunning && _stopwatchStartedAt != null) {
@@ -242,6 +246,7 @@ class _ScoreboardPageState extends State<ScoreboardPage>
       return;
     }
     final generation = ++_voiceGeneration;
+    _voiceClientErrors = 0;
     setState(() {
       _voiceEnabled = true;
       _voiceStarting = true;
@@ -284,6 +289,7 @@ class _ScoreboardPageState extends State<ScoreboardPage>
   Future<void> _disableVoice() async {
     ++_voiceGeneration;
     _voiceRestartTimer?.cancel();
+    _voiceRetryPending = false;
     _voiceVisibilityTimer?.cancel();
     _VoiceDispatcher.onStatus = null;
     _VoiceDispatcher.onError = null;
@@ -312,12 +318,16 @@ class _ScoreboardPageState extends State<ScoreboardPage>
       _voiceListening = status == SpeechToText.listeningStatus;
       _voiceStarting = false;
     });
-    if (status == SpeechToText.doneStatus) _scheduleVoiceRestart();
+    if (status == SpeechToText.doneStatus && !_voiceRetryPending) {
+      _scheduleVoiceRestart();
+    }
   }
 
   void _onVoiceError(SpeechRecognitionError error) {
     if (!mounted || !_voiceEnabled) return;
+    _voiceSessionHadError = true;
     if (error.errorMsg == 'error_no_match') {
+      _voiceClientErrors = 0;
       ScaffoldMessenger.of(context)
         ..removeCurrentSnackBar()
         ..showSnackBar(const SnackBar(
@@ -327,6 +337,20 @@ class _ScoreboardPageState extends State<ScoreboardPage>
       return;
     }
     if (error.errorMsg == 'error_speech_timeout') {
+      _voiceClientErrors = 0;
+      return;
+    }
+    if (error.errorMsg == 'error_client' && _voiceClientErrors < 2) {
+      _voiceClientErrors++;
+      _voiceRetryPending = true;
+      _voiceRestartTimer?.cancel();
+      final generation = _voiceGeneration;
+      _voiceRestartTimer = Timer(Duration(seconds: _voiceClientErrors * 2), () {
+        _voiceRetryPending = false;
+        if (mounted && _voiceEnabled && generation == _voiceGeneration) {
+          unawaited(_startVoiceListening(generation));
+        }
+      });
       return;
     }
     final message = error.errorMsg == 'error_client'
@@ -338,7 +362,10 @@ class _ScoreboardPageState extends State<ScoreboardPage>
   void _scheduleVoiceRestart() {
     _voiceRestartTimer?.cancel();
     final generation = _voiceGeneration;
-    _voiceRestartTimer = Timer(const Duration(milliseconds: 500), () {
+    final delay = _voiceFinalReceived || _voiceSessionHadError
+        ? const Duration(milliseconds: 500)
+        : const Duration(seconds: 2);
+    _voiceRestartTimer = Timer(delay, () {
       if (mounted && _voiceEnabled && generation == _voiceGeneration) {
         unawaited(_startVoiceListening(generation));
       }
@@ -353,6 +380,8 @@ class _ScoreboardPageState extends State<ScoreboardPage>
       return;
     }
     _voiceResultHandled = false;
+    _voiceFinalReceived = false;
+    _voiceSessionHadError = false;
     try {
       await _VoiceDispatcher.speech.listen(
         listenOptions: SpeechListenOptions(
@@ -380,6 +409,8 @@ class _ScoreboardPageState extends State<ScoreboardPage>
         _voiceResultHandled) {
       return;
     }
+    _voiceFinalReceived = true;
+    _voiceClientErrors = 0;
     final side = parseVoicePointCommand(result.recognizedWords,
         confidence: result.confidence);
     final ambiguous = side != null &&

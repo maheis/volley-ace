@@ -2631,6 +2631,9 @@ void main() {
     expect(calls.where((call) => call.method == 'cancel'), isEmpty);
     await notify('notifyStatus', 'listening');
     await notify('notifyStatus', 'notListening');
+    await notify('notifyStatus', 'doneNoResult');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(calls.where((call) => call.method == 'listen'), hasLength(2));
     await result('Punkt Rot', confidence: -1);
     expect(
         find.descendant(
@@ -2714,17 +2717,68 @@ void main() {
           'errorMsg': 'error_client',
           'permanent': true,
         }));
+    var listenCount = calls.where((call) => call.method == 'listen').length;
+    await notify('notifyStatus', 'notListening');
+    await notify('notifyStatus', 'doneNoResult');
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+        calls.where((call) => call.method == 'listen'), hasLength(listenCount));
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(calls.where((call) => call.method == 'listen'),
+        hasLength(++listenCount));
+    await notify('notifyStatus', 'listening');
+    await notify('notifyError',
+        jsonEncode({'errorMsg': 'error_client', 'permanent': true}));
+    await notify('notifyStatus', 'notListening');
+    await notify('notifyStatus', 'doneNoResult');
+    await tester.pump(const Duration(seconds: 3));
+    expect(
+        calls.where((call) => call.method == 'listen'), hasLength(listenCount));
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(calls.where((call) => call.method == 'listen'),
+        hasLength(++listenCount));
+    await notify('notifyStatus', 'listening');
+    await notify('notifyError',
+        jsonEncode({'errorMsg': 'error_client', 'permanent': true}));
     await _pumpUi(tester);
     expect(
         find.text(
             'Spracherkennung wurde von Android beendet. Bitte erneut einschalten.'),
         findsOneWidget);
-    final listenCount = calls.where((call) => call.method == 'listen').length;
     await notify('notifyStatus', 'doneNoResult');
     await tester.pump(const Duration(seconds: 1));
     expect(
         calls.where((call) => call.method == 'listen'), hasLength(listenCount));
+    await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
+    await _pumpUi(tester);
+    await notify('notifyStatus', 'listening');
+    await notify('notifyError',
+        jsonEncode({'errorMsg': 'error_client', 'permanent': true}));
+    await notify('notifyStatus', 'notListening');
+    await notify('notifyStatus', 'doneNoResult');
+    listenCount = calls.where((call) => call.method == 'listen').length;
+    await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
+    await tester.pump(const Duration(seconds: 3));
+    expect(
+        calls.where((call) => call.method == 'listen'), hasLength(listenCount));
+    await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
+    await _pumpUi(tester);
+    await notify('notifyStatus', 'listening');
+    await notify('notifyError',
+        jsonEncode({'errorMsg': 'error_client', 'permanent': true}));
+    await notify('notifyStatus', 'notListening');
+    await notify('notifyStatus', 'doneNoResult');
+    await tester.pump(const Duration(milliseconds: 2100));
+    await notify('notifyStatus', 'listening');
+    await result('Punkt Rot', confidence: -1);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('rot-score-panel')),
+            matching: find.text('2')),
+        findsOneWidget);
+    await _pumpUi(tester);
     await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpUi(tester);
   });
 
   testWidgets(
