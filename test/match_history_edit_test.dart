@@ -11,6 +11,8 @@ void main() {
     expect(parseVoicePointCommand('punkt blau'), VoicePointSide.blue);
     expect(parseVoicePointCommand('Punkt Rot.'), VoicePointSide.red);
     expect(parseVoicePointCommand('Punkt Blau!'), VoicePointSide.blue);
+    expect(parseVoicePointCommand('. rot'), VoicePointSide.red);
+    expect(parseVoicePointCommand('. blau'), VoicePointSide.blue);
     expect(parseVoicePointCommand('Punkt Grün'), isNull);
     expect(parseVoicePointCommand('Punkt'), isNull);
     expect(parseVoicePointCommand('Punkt Rot bitte'), isNull);

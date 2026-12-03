@@ -25,12 +25,15 @@ VoicePointSide? parseVoicePointCommand(String text, {double confidence = 1}) {
       (confidence != -1 && confidence != 0 && confidence < 0.65)) {
     return null;
   }
-  final normalized = text
+  var normalized = text
       .toLowerCase()
       .trim()
       .replaceAll(RegExp(r'[.!?,]+$'), '')
       .trim()
       .replaceAll(RegExp(r'\s+'), ' ');
+  if (RegExp(r'^\.+\s*(rot|blau)$').hasMatch(normalized)) {
+    normalized = normalized.replaceFirst(RegExp(r'^\.+\s*'), 'punkt ');
+  }
   if (normalized == 'punkt rot') return VoicePointSide.red;
   if (normalized == 'punkt blau') return VoicePointSide.blue;
   return null;
