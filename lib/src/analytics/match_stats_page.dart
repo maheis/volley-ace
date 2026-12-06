@@ -794,6 +794,10 @@ bool matchNeedsStartingServeChoice(MatchGame match) {
   final lastLineup = events.where((event) => event.kind == 'lineup').lastOrNull;
   final lastServeChoice =
       events.where((event) => event.kind == 'serving_side').lastOrNull;
+  if (lastSetEvent == null && lastLineup == null && lastServeChoice == null) {
+    return match.rotationSetup?.servingSide != 0 &&
+        match.rotationSetup?.servingSide != 1;
+  }
   final startMarker = lastLineup == null ||
           (lastSetEvent != null &&
               (lastSetEvent.occurredAt.isAfter(lastLineup.occurredAt) ||
@@ -802,7 +806,16 @@ bool matchNeedsStartingServeChoice(MatchGame match) {
       ? lastSetEvent
       : lastLineup;
   if (startMarker == null) return lastServeChoice == null;
-  if (lastServeChoice == null) return true;
+  if (lastServeChoice == null ||
+      lastServeChoice.occurredAt.isBefore(startMarker.occurredAt) ||
+      (lastServeChoice.occurredAt == startMarker.occurredAt &&
+          lastServeChoice.id < startMarker.id)) {
+    if (identical(startMarker, lastLineup)) {
+      final side = lastLineup?.rotationState?.servingSide;
+      return side != 0 && side != 1;
+    }
+    return true;
+  }
   final timeOrder =
       lastServeChoice.occurredAt.compareTo(startMarker.occurredAt);
   return timeOrder < 0 ||
@@ -1453,7 +1466,7 @@ ScoreboardRotationState? rotationAfterMatchEvents(MatchGame match) {
     if (event.kind == 'manual_set_end') {
       ourScore = 0;
       opponentScore = 0;
-      rotation = rotation.copyWith(consecutiveServePoints: 0);
+      rotation = rotation.copyWith(servingSide: -1, consecutiveServePoints: 0);
       continue;
     }
     if (event.kind == 'substitution') {
@@ -1482,7 +1495,7 @@ ScoreboardRotationState? rotationAfterMatchEvents(MatchGame match) {
     if (setFinished) {
       ourScore = 0;
       opponentScore = 0;
-      rotation = rotation.copyWith(consecutiveServePoints: 0);
+      rotation = rotation.copyWith(servingSide: -1, consecutiveServePoints: 0);
     }
   }
   return rotation;
@@ -1514,7 +1527,61 @@ int startingServeSideForMatch(MatchGame match) {
           final timeOrder = first.occurredAt.compareTo(second.occurredAt);
           return timeOrder != 0 ? timeOrder : first.id.compareTo(second.id);
         });
-  return choices.lastOrNull?.category == 'Gegner' ? 1 : 0;
+  final choice = choices.lastOrNull;
+  return choice == null ? -1 : (choice.category == 'Gegner' ? 1 : 0);
+}
+
+({int side, int number}) currentMatchServe(MatchGame match) {
+  final events = List<MatchEvent>.from(match.events)
+    ..sort((first, second) {
+      final timeOrder = first.occurredAt.compareTo(second.occurredAt);
+      return timeOrder != 0 ? timeOrder : first.id.compareTo(second.id);
+    });
+  var side = match.rotationSetup?.servingSide ?? -1;
+  var number = 1;
+  var teamScore = 0;
+  var opponentScore = 0;
+  for (final event in events) {
+    if (event.kind == 'lineup' && event.rotationState != null) {
+      side = event.rotationState!.servingSide;
+      number = 1;
+    } else if (event.kind == 'serving_side') {
+      side = event.rotationState?.servingSide ??
+          (event.category == 'Eigenes Team' ? 0 : 1);
+      number = 1;
+    } else if (event.kind == 'manual_set_end') {
+      side = -1;
+      number = 1;
+      teamScore = 0;
+      opponentScore = 0;
+    } else if (event.kind == 'point' || event.kind == 'error') {
+      final scoringSide = event.kind == 'point' ? 0 : 1;
+      if (scoringSide == 0) {
+        teamScore++;
+      } else {
+        opponentScore++;
+      }
+      if (side == scoringSide) {
+        number++;
+        if (match.rotationSetup != null &&
+            usesTwoServeRotation(match.rotationSetup!.league) &&
+            number > 2) {
+          number = 1;
+        }
+      } else {
+        side = scoringSide;
+        number = 1;
+      }
+      if ((teamScore >= 25 && teamScore - opponentScore >= 2) ||
+          (opponentScore >= 25 && opponentScore - teamScore >= 2)) {
+        side = -1;
+        number = 1;
+        teamScore = 0;
+        opponentScore = 0;
+      }
+    }
+  }
+  return (side: side, number: number);
 }
 
 List<MatchPlayer> fieldPlayersForScoring(MatchGame match) {
@@ -2026,22 +2093,25 @@ class _MatchScorerSelectionViewState extends State<MatchScorerSelectionView> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.person, size: 32),
-                              const SizedBox(height: 8),
-                              Text(
-                                widget.displayPlayerName(player),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.person, size: 32),
+                                const SizedBox(height: 8),
+                                Text(
+                                  widget.displayPlayerName(player),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                              ),
-                              Text('Trikot ${player.number}'),
-                            ],
+                                Text('Trikot ${player.number}'),
+                              ],
+                            ),
                           ),
                         ),
                         if (_multiSelect)
@@ -2095,11 +2165,13 @@ class MatchStatsPage extends StatefulWidget {
     required this.database,
     this.initialMatchId,
     this.initialSection,
+    this.initialTeamId,
   });
 
   final Database database;
   final int? initialMatchId;
   final String? initialSection;
+  final int? initialTeamId;
 
   @override
   State<MatchStatsPage> createState() => _MatchStatsPageState();
@@ -2139,6 +2211,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
 
   final List<MatchGame> _matches = <MatchGame>[];
   final List<Team> _teams = <Team>[];
+  final List<LocalPerson> _people = <LocalPerson>[];
   final Map<int, List<MatchEvent>> _redoEventsByMatchId =
       <int, List<MatchEvent>>{};
   int? _selectedMatchId;
@@ -2152,6 +2225,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   int _pendingScorerNumber = 0;
   final Set<int> _selectedMatchIds = <int>{};
   String _matchFilter = '';
+  int? _teamFilterId;
   bool _isLoaded = false;
   bool _largeScoreVisible = false;
   int _nextMatchId = 1;
@@ -2177,6 +2251,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   @override
   void initState() {
     super.initState();
+    _teamFilterId = widget.initialTeamId;
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
@@ -2187,9 +2262,11 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     final results = await Future.wait<Object>([
       _repository.load(),
       _teamsRepository.load(),
+      PeopleRepository(widget.database).load(),
     ]);
     final state = results[0] as MatchStatsState;
     final teams = results[1] as List<Team>;
+    final people = results[2] as List<LocalPerson>;
     if (!mounted) return;
 
     setState(() {
@@ -2200,6 +2277,9 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
       _teams
         ..clear()
         ..addAll(teams);
+      _people
+        ..clear()
+        ..addAll(people);
       _isLoaded = true;
       _nextMatchId = _matches.isEmpty
           ? 1
@@ -2286,7 +2366,9 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
           (entry) => entry?.id == teamPlayerId,
           orElse: () => null,
         );
-    return teamPlayer?.name ?? player.name;
+    final person =
+        _people.where((entry) => entry.id == teamPlayer?.personId).firstOrNull;
+    return person?.visibleName ?? teamPlayer?.name ?? player.name;
   }
 
   Widget _buildMatchIcon(BuildContext context, MatchGame match) {
@@ -2810,18 +2892,8 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     MatchGame match, {
     required bool isPoint,
   }) async {
-    var activeMatch = match;
-    if (_shouldPromptForNextSet(match)) {
-      final configured = await _configureMatchRotation(
-        match,
-        isSetStart: true,
-      );
-      if (!configured || !mounted) return;
-      activeMatch =
-          _matches.where((entry) => entry.id == match.id).firstOrNull ?? match;
-    }
-    if (matchNeedsStartingServeChoice(activeMatch)) {
-      final selected = await _askForStartingServe(activeMatch);
+    if (matchNeedsStartingServeChoice(match)) {
+      final selected = await _askForStartingServe(match);
       if (!selected || !mounted) return;
     }
     _cancelScoringSelectionTimers();
@@ -2834,10 +2906,6 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
       _pendingScorerNumber = 0;
       _activeSection = 'category-selection';
     });
-  }
-
-  bool _shouldPromptForNextSet(MatchGame match) {
-    return matchNeedsNextSetLineup(match);
   }
 
   Future<bool> _askForStartingServe(MatchGame match) async {
@@ -2854,9 +2922,10 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
               ButtonSegment<int>(value: 0, label: Text('Eigenes Team')),
               ButtonSegment<int>(value: 1, label: Text('Gegner')),
             ],
-            selected: {initialSide},
+            selected: initialSide == -1 ? <int>{} : {initialSide},
+            emptySelectionAllowed: true,
             onSelectionChanged: (selection) {
-              setDialogState(() => initialSide = selection.single);
+              setDialogState(() => initialSide = selection.firstOrNull ?? -1);
             },
           ),
           actions: [
@@ -2867,7 +2936,9 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
             ),
             FilledButton(
               key: const ValueKey('confirm-starting-serve'),
-              onPressed: () => Navigator.of(dialogContext).pop(initialSide),
+              onPressed: initialSide == -1
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(initialSide),
               child: const Text('Bestätigen'),
             ),
           ],
@@ -3199,7 +3270,8 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                             leading: CircleAvatar(
                               child: Text('${entry.player.number}'),
                             ),
-                            title: Text(entry.player.name),
+                            title:
+                                Text(_displayPlayerName(match, entry.player)),
                             subtitle: entry.mostCommonError == null
                                 ? const Text('Noch keine Fehler im Satz')
                                 : Text(
@@ -3243,7 +3315,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     _selectScorersForEvent(
       match,
       scorerIds: [player.id],
-      scorerName: player.name,
+      scorerName: _displayPlayerName(match, player),
       scorerNumber: player.number,
     );
   }
@@ -3369,6 +3441,18 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
 
   void _createMainCategoryEvent(MatchGame match) {
     if (_pendingCategoryPath.isEmpty) return;
+    final isOpponentError = _pendingEventKind == 'point' &&
+        _pendingCategoryPath.first == _opponentErrorCategory;
+    if (isOpponentError) {
+      _createEvent(
+        match,
+        playerId: null,
+        playerName: 'Gegner',
+        playerIds: const <int>[],
+        category: _pendingCategoryPath.first,
+      );
+      return;
+    }
     final scorerIds =
         _pendingScorerIds.isEmpty ? <int>[_unknownScorerId] : _pendingScorerIds;
     _createEvent(
@@ -3399,7 +3483,10 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     if (_pendingCategoryPath.isEmpty) {
       setState(() {
         _pendingCategoryPath = path;
-        _activeSection = 'player-selection';
+        _activeSection = _pendingEventKind == 'point' &&
+                selected.label == _opponentErrorCategory
+            ? 'category-selection'
+            : 'player-selection';
       });
       _scheduleScoringSelectionTimeout(match);
       return;
@@ -3411,7 +3498,9 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
       return;
     }
 
-    if (_pendingScorerId == null) {
+    final isOpponentError = _pendingEventKind == 'point' &&
+        _pendingCategoryPath.firstOrNull == _opponentErrorCategory;
+    if (_pendingScorerId == null && !isOpponentError) {
       setState(() {
         _pendingCategoryPath = path;
         _activeSection = 'player-selection';
@@ -3439,7 +3528,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     _createEvent(
       match,
       playerId: _pendingScorerId,
-      playerName: _pendingScorerName,
+      playerName: isOpponentError ? 'Gegner' : _pendingScorerName,
       playerNumber: _pendingScorerNumber,
       playerIds: _pendingScorerIds,
       category: category,
@@ -3616,7 +3705,11 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     final matches = filterMatchesForOverview(
       _matches,
       query: _matchFilter,
-    )..sort(compareMatchesByGameTime);
+    )
+        .where(
+            (match) => _teamFilterId == null || match.teamId == _teamFilterId)
+        .toList()
+      ..sort(compareMatchesByGameTime);
     final matchesByDate = <DateTime, List<MatchGame>>{};
     for (final match in matches) {
       final date = DateTime(
@@ -3701,6 +3794,19 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
               ),
               onChanged: (value) => setState(() => _matchFilter = value),
             ),
+            if (_teamFilterId != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: InputChip(
+                  key: const ValueKey('match-team-filter'),
+                  label: Text(_teams
+                          .where((team) => team.id == _teamFilterId)
+                          .firstOrNull
+                          ?.name ??
+                      'Mannschaft'),
+                  onDeleted: () => setState(() => _teamFilterId = null),
+                ),
+              ),
             const SizedBox(height: 12),
             if (matches.isEmpty && _matches.isEmpty)
               const Card(
@@ -4200,7 +4306,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
         name: match.opponentTeam,
         positions: List<String?>.filled(count, null),
       ),
-      servingSide: 0,
+      servingSide: -1,
     );
   }
 
@@ -4572,6 +4678,13 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     final teamTimeouts = timeoutCounts.team;
     final opponentTimeouts = timeoutCounts.opponent;
     final timeoutsAvailable = teamTimeouts < 2 || opponentTimeouts < 2;
+    final serve = currentMatchServe(match);
+    final rotation = _rotationAfterEvents(match);
+    final servingPlayerId =
+        serve.side == 0 ? rotation?.left.positions.firstOrNull : null;
+    final servingPlayer = rotation?.left.players
+        .where((player) => player.id == servingPlayerId)
+        .firstOrNull;
     final scoreSets = matchScoringDisplaySets(sets);
     final scoringBody = Scaffold(
       appBar: AppBar(
@@ -4682,6 +4795,14 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                serve.side == -1
+                    ? 'Aufschlag: noch nicht ausgewählt'
+                    : 'Aufschlag: ${serve.side == 0 ? 'Eigenes Team${servingPlayer == null ? '' : ' · ${servingPlayer.name}'}' : 'Gegner'} · ${serve.number}. Aufschlag',
+                key: const ValueKey('match-current-serve'),
+                style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 12),
               SizedBox(
@@ -5017,6 +5138,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
           : null,
       body: SafeArea(
         child: ListView.separated(
+          key: ValueKey('scoring-categories-${_pendingCategoryPath.join('/')}'),
           padding: const EdgeInsets.all(16),
           itemCount: categories.length,
           separatorBuilder: (_, __) => const SizedBox(height: 12),
@@ -5421,6 +5543,14 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   }
 
   String _matchSubtitle(MatchGame match) => <String>[
+        if (_teams
+                .where((team) => team.id == match.teamId)
+                .firstOrNull
+                ?.name
+                .trim()
+                .isNotEmpty ==
+            true)
+          _teams.firstWhere((team) => team.id == match.teamId).name,
         match.matchType,
         _formatTime(match.matchDateTime),
         if (match.matchTag.isNotEmpty) match.matchTag,
@@ -5452,7 +5582,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     return '$mm:$ss';
   }
 
-  void _toggleStopwatch(MatchGame match) {
+  Future<void> _toggleStopwatch(MatchGame match) async {
     if (match.stopwatchRunning) {
       _replaceMatch(
         match.copyWith(
@@ -5462,6 +5592,10 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
         ),
       );
     } else {
+      if (matchNeedsStartingServeChoice(match)) {
+        if (!await _askForStartingServe(match) || !mounted) return;
+        match = _selectedMatch ?? match;
+      }
       _replaceMatch(
         match.copyWith(
           stopwatchRunning: true,
@@ -5633,7 +5767,7 @@ class _MatchRotationViewState extends State<MatchRotationView> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Aufschlag: ${rotation.servingSide == 0 ? 'eigenes Team' : 'Gegner'}',
+              'Aufschlag: ${rotation.servingSide == -1 ? 'noch nicht ausgewählt' : rotation.servingSide == 0 ? 'eigenes Team' : 'Gegner'}',
               key: const ValueKey('match-rotation-serving-side'),
             ),
             const SizedBox(height: 8),

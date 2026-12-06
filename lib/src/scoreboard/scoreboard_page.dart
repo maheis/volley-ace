@@ -1240,15 +1240,16 @@ class _ScoreboardPageState extends State<ScoreboardPage>
   }
 
   Future<void> _openRotationSetup() async {
-    final updated = await Navigator.of(context).push<ScoreboardRotationState>(
-      MaterialPageRoute<ScoreboardRotationState>(
+    final result = await Navigator.of(context).push<RotationSetupResult>(
+      MaterialPageRoute<RotationSetupResult>(
         builder: (_) => RotationSetupPage(
           database: widget.database,
           initial: _rotationState,
         ),
       ),
     );
-    if (updated == null || !mounted) return;
+    if (result == null || !mounted) return;
+    final updated = result.rotation;
     if (jsonEncode(_rotationState?.toJson()) == jsonEncode(updated.toJson())) {
       return;
     }

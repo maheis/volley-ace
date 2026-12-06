@@ -241,6 +241,9 @@ class ScoreboardRotationState {
       );
 
   ScoreboardRotationState afterPoint(int scoringSide) {
+    if (servingSide == -1) {
+      return copyWith(servingSide: scoringSide, consecutiveServePoints: 0);
+    }
     if (scoringSide != servingSide) {
       return copyWith(
         left: scoringSide == 0 && _teamIsPlayable(left) ? _rotate(left) : left,
@@ -312,7 +315,7 @@ class ScoreboardRotationState {
   ScoreboardRotationState swapSides() => copyWith(
         left: right,
         right: left,
-        servingSide: servingSide == 0 ? 1 : 0,
+        servingSide: servingSide == -1 ? -1 : (servingSide == 0 ? 1 : 0),
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -339,7 +342,7 @@ class ScoreboardRotationState {
           : 'Freundschaftsspiel',
       left: RotationTeamState.fromJson(data['left']),
       right: RotationTeamState.fromJson(data['right']),
-      servingSide: servingSide == 1 ? 1 : 0,
+      servingSide: servingSide == -1 ? -1 : (servingSide == 1 ? 1 : 0),
       consecutiveServePoints: data['consecutiveServePoints'] is num
           ? (data['consecutiveServePoints'] as num).toInt().clamp(0, 1)
           : 0,

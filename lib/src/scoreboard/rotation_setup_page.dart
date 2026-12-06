@@ -52,7 +52,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
     _matchType = initial?.matchType ?? 'Freundschaftsspiel';
     _left = initial?.left ?? const RotationTeamState();
     _right = initial?.right ?? const RotationTeamState();
-    _servingSide = initial?.servingSide ?? 0;
+    _servingSide = initial?.servingSide ?? -1;
     _consecutiveServePoints = initial?.consecutiveServePoints ?? 0;
     _showOnLeft = widget.showOnLeft;
     _teamNameControllers[0].text = _left.name;
@@ -408,7 +408,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
       final name = _teamNameControllers[0].text;
       _teamNameControllers[0].text = _teamNameControllers[1].text;
       _teamNameControllers[1].text = name;
-      _servingSide = _servingSide == 0 ? 1 : 0;
+      if (_servingSide != -1) _servingSide = _servingSide == 0 ? 1 : 0;
     });
   }
 
@@ -575,9 +575,10 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
               icon: const Icon(Icons.sports_volleyball),
             ),
           ],
-          selected: <int>{_servingSide},
+          selected: _servingSide == -1 ? <int>{} : <int>{_servingSide},
+          emptySelectionAllowed: true,
           onSelectionChanged: (selection) =>
-              setState(() => _servingSide = selection.first),
+              setState(() => _servingSide = selection.firstOrNull ?? -1),
         ),
         const SizedBox(height: 8),
         Text(

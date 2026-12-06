@@ -3,6 +3,19 @@ import 'package:volleyace/src/scoreboard/scoreboard_state.dart';
 import 'package:volleyace/src/scoreboard/rotation_state.dart';
 
 void main() {
+  test('unknown serving side survives serialization and side changes', () {
+    const initial = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(positions: ['a', 'b', 'c']),
+      right: RotationTeamState(),
+      servingSide: -1,
+    );
+    final restored = ScoreboardRotationState.fromJson(initial.toJson())!;
+    expect(restored.servingSide, -1);
+    expect(restored.swapSides().servingSide, -1);
+    expect(restored.afterPoint(0).servingSide, 0);
+    expect(restored.afterPoint(0).left.positions, ['a', 'b', 'c']);
+  });
   test('U14 and U15 four-player positions match their court zones', () {
     for (final league in const ['U14', 'U15']) {
       final positions = rotationCourtPositions(league);

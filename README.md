@@ -293,6 +293,13 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] dopplung in traingsteilnahme rausnehmen (trainer und spieler die in mehreren mannschaften sind)
 - [x] neue spieler in der mannschaft zum angelegten training hinzufügen und in den kommentar "neu angelegter spieler"
 - [x] trainingsteilnahme sortieren nach anzeigenamen
+- [x] eigene mannschaft auf punktewertungkarte mit anzeigen
+- [x] anzeigen wer aufschlag hat
+- [x] anzeigen der wieviele aufschlag es ist!
+- [x] bei zeitstart fragen wer aufschlag hat, wenn es nicht bei der startausstellung explizt ausgewählt wurde - heißt bei startaufstellung ist per default kein aufschlag ausgewählt!
+- [x] nicht nach startaufstellung beim satz fragen
+- [x] bei gegnerfehler muss kein spieler ausgewählt werden!
+- [] auf der mannschaft "punktewertungen "aufrufen -> punnktewertung aufgrufen und filter diese mannschaft setzten!
 
 ## Linux-Installation
 

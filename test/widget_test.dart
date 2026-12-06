@@ -29,6 +29,60 @@ Future<void> _pumpUi(WidgetTester tester) async {
 }
 
 void main() {
+  test(
+      'serve display counts consecutive serves and resets on side and set changes',
+      () {
+    final start = DateTime(2026, 12, 1);
+    MatchEvent event(int id, String kind, {String category = ''}) => MatchEvent(
+          id: id,
+          playerId: null,
+          playerName: '',
+          playerNumber: 0,
+          kind: kind,
+          category: category,
+          occurredAt: start.add(Duration(seconds: id)),
+        );
+    final match = MatchGame(
+      id: 1,
+      createdAt: start,
+      location: '',
+      opponentTeam: '',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [],
+      events: [
+        event(1, 'serving_side', category: 'Eigenes Team'),
+        event(2, 'point'),
+        event(3, 'point'),
+      ],
+    );
+    expect(currentMatchServe(match), (side: 0, number: 3));
+    final youthMatch = match.copyWith(
+      rotationSetup: const ScoreboardRotationState(
+        league: 'U13',
+        left: RotationTeamState(),
+        right: RotationTeamState(),
+        servingSide: 0,
+      ),
+    );
+    expect(currentMatchServe(youthMatch), (side: 0, number: 1));
+    final youthEnded = youthMatch.copyWith(events: [
+      ...youthMatch.events,
+      event(4, 'manual_set_end'),
+    ]);
+    expect(rotationAfterMatchEvents(youthEnded)?.servingSide, -1);
+    final changed =
+        match.copyWith(events: [...match.events, event(4, 'error')]);
+    expect(currentMatchServe(changed), (side: 1, number: 1));
+    expect(
+      currentMatchServe(changed.copyWith(events: [
+        ...changed.events,
+        event(5, 'manual_set_end'),
+      ])),
+      (side: -1, number: 1),
+    );
+  });
   test('match stopwatch starts on first score and excludes set breaks', () {
     final start = DateTime(2026, 10, 27, 12);
     MatchEvent event(int id, String kind, int seconds) => MatchEvent(
@@ -443,6 +497,11 @@ void main() {
     expect(find.text('Bank Blau · 0'), findsOneWidget);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
     await _pumpUi(tester);
+    final serveSelector =
+        find.byKey(const ValueKey('rotation-serving-side-select'));
+    await tester.ensureVisible(serveSelector);
+    expect(
+        tester.widget<SegmentedButton<int>>(serveSelector).selected, isEmpty);
     expect(find.byKey(const ValueKey('rotation-bank-0')), findsOneWidget);
     expect(find.byKey(const ValueKey('rotation-bank-1')), findsOneWidget);
   });
@@ -1546,6 +1605,23 @@ void main() {
     );
   });
 
+  testWidgets('scoreboard saves its lineup setup result',
+      (WidgetTester tester) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('scoreboard-lineup-result.db');
+    addTearDown(database.close);
+    await tester
+        .pumpWidget(MaterialApp(home: ScoreboardPage(database: database)));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('rotation-setup-button')));
+    await _pumpUi(tester);
+    expect(find.byType(RotationSetupPage), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('save-rotation-setup')));
+    await tester.pumpAndSettle();
+    expect(find.byType(RotationSetupPage), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Scoreboard timeout buttons are taller in landscape', (
     WidgetTester tester,
   ) async {
@@ -1989,7 +2065,7 @@ void main() {
     );
     tester
         .widget<SegmentedButton<int>>(lineupServeSelector)
-        .onSelectionChanged!({1});
+        .onSelectionChanged!({0});
     await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('save-rotation-setup')));
     await tester.pumpAndSettle();
@@ -2006,23 +2082,8 @@ void main() {
     await tester.ensureVisible(recordPoint);
     await tester.tap(recordPoint);
     await _pumpUi(tester);
-    expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
-    expect(
-      tester
-          .widget<SegmentedButton<int>>(
-            find.byKey(const ValueKey('starting-serve-selection')),
-          )
-          .selected,
-      {1},
-    );
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('starting-serve-selection')),
-        matching: find.text('Eigenes Team'),
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
-    await _pumpUi(tester);
+    expect(find.text('Wer hat Aufschlag?'), findsNothing);
+    expect(find.text('Punktart auswählen'), findsOneWidget);
     await tester.tap(
       find.byKey(const ValueKey('select-category-Aufschlag')),
     );
@@ -2211,7 +2272,7 @@ void main() {
     expect(find.text('Ada Neu  •  Annahme · Zugeschaut'), findsOneWidget);
     expect(find.text('1 abgeschlossene Sätze'), findsOneWidget);
     expect(find.text('Satzende'), findsOneWidget);
-    final editPoint = find.byKey(const ValueKey('edit-match-event-3'));
+    final editPoint = find.byKey(const ValueKey('edit-match-event-2'));
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -350));
     await _pumpUi(tester);
     await tester.ensureVisible(editPoint);
@@ -2264,7 +2325,7 @@ void main() {
     expect(
         find.text('Mannschaft  •  Letzte Buchung angepasst'), findsOneWidget);
 
-    final deleteNote = find.byKey(const ValueKey('delete-match-event-4'));
+    final deleteNote = find.byKey(const ValueKey('delete-match-event-3'));
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -500));
     await _pumpUi(tester);
     await tester.ensureVisible(deleteNote);
@@ -2274,6 +2335,103 @@ void main() {
     await tester.tap(find.text('Löschen').last);
     await _pumpUi(tester);
     expect(find.text('Notiz  •  Satzbeginn'), findsNothing);
+  });
+
+  testWidgets('next set with rotation does not reopen lineup', (tester) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('next-set-no-lineup.db');
+    addTearDown(database.close);
+    final start = DateTime(2026, 12, 1, 18);
+    const rotation = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(),
+      right: RotationTeamState(),
+      servingSide: 0,
+    );
+    MatchEvent event(int id, String kind) => MatchEvent(
+          id: id,
+          playerId: null,
+          playerName: '',
+          playerNumber: 0,
+          kind: kind,
+          category: '',
+          occurredAt: start.add(Duration(seconds: id)),
+        );
+    await tester.runAsync(() => MatchStatsRepository(database).save(
+          MatchStatsState(matches: [
+            MatchGame(
+              id: 1,
+              createdAt: start,
+              location: '',
+              opponentTeam: 'Gegner',
+              matchDateTime: start,
+              matchTag: '',
+              matchType: 'Liga',
+              rotationSetup: rotation,
+              players: const [],
+              events: [event(1, 'point'), event(2, 'manual_set_end')],
+            ),
+          ]),
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+          database: database, initialMatchId: 1, initialSection: 'scoring'),
+    ));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('record-point-button')));
+    await _pumpUi(tester);
+    expect(find.byType(RotationSetupPage), findsNothing);
+    expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
+  });
+
+  testWidgets('starting the clock asks for an unselected serving side', (
+    WidgetTester tester,
+  ) async {
+    final database = await databaseFactoryMemory.openDatabase('clock-serve.db');
+    addTearDown(database.close);
+    await tester
+        .pumpWidget(MaterialApp(home: MatchStatsPage(database: database)));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('new-game-button')));
+    await _pumpUi(tester);
+    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await _pumpUi(tester);
+    await tester.tap(find.text('Punktewertung'));
+    await _pumpUi(tester);
+    await tester.tap(find.text('Stoppuhr'));
+    await _pumpUi(tester);
+    expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
+    expect(
+        tester
+            .widget<FilledButton>(find.byKey(
+              const ValueKey('confirm-starting-serve'),
+            ))
+            .onPressed,
+        isNull);
+    await tester.tap(find.text('Eigenes Team'));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
+    await _pumpUi(tester);
+    expect(find.byIcon(Icons.pause_circle_filled), findsOneWidget);
+    expect(find.text('Aufschlag: Eigenes Team · 1. Aufschlag'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('record-point-button')));
+    await _pumpUi(tester);
+    expect(find.text('Wer hat Aufschlag?'), findsNothing);
+    expect(find.text('Punktart auswählen'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('select-category-Block')));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-scorer-unknown')));
+    await _pumpUi(tester);
+    final finishSet = find.byKey(const ValueKey('finish-set-button'));
+    await tester.ensureVisible(finishSet);
+    await tester.tap(finishSet);
+    await _pumpUi(tester);
+    await tester
+        .ensureVisible(find.byKey(const ValueKey('record-point-button')));
+    await tester.tap(find.byKey(const ValueKey('record-point-button')));
+    await _pumpUi(tester);
+    expect(find.byType(RotationSetupPage), findsNothing);
+    expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
   });
 
   testWidgets('first scoring action asks who serves without rotation setup', (
@@ -2305,9 +2463,10 @@ void main() {
             find.byKey(const ValueKey('starting-serve-selection')),
           )
           .selected,
-      {0},
+      isEmpty,
     );
     await tester.tap(find.text('Gegner'));
+    await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
     await _pumpUi(tester);
     expect(find.text('Punktart auswählen'), findsOneWidget);
@@ -2362,7 +2521,7 @@ void main() {
         ),
       ],
     );
-    expect(matchNeedsStartingServeChoice(match), isTrue);
+    expect(matchNeedsStartingServeChoice(match), isFalse);
     expect(startingServeSideForMatch(match), 1);
 
     final confirmedMatch = match.copyWith(
@@ -2952,6 +3111,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('record-point-button')));
     await _pumpUi(tester);
     expect(find.text('Wer hat Aufschlag?'), findsOneWidget);
+    await tester.tap(find.text('Eigenes Team'));
+    await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
     await _pumpUi(tester);
     final opponentErrorCategory =
@@ -2964,17 +3125,19 @@ void main() {
     await tester.tap(opponentErrorCategory);
     await _pumpUi(tester);
     expect(find.byKey(const ValueKey('select-player-1')), findsNothing);
-    expect(find.byKey(const ValueKey('select-scorer-unknown')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('select-scorer-unknown')));
-    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('select-scorer-unknown')), findsNothing);
     expect(
       find.byKey(
           const ValueKey('select-category-Gegnerfehler-Aufschlagfehler')),
       findsOneWidget,
     );
-
-    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.tap(find
+        .byKey(const ValueKey('select-category-Gegnerfehler-Aufschlagfehler')));
     await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('match-history-appbar-button')));
+    await _pumpUi(tester);
+    expect(
+        find.text('Gegner  •  Gegnerfehler · Aufschlagfehler'), findsOneWidget);
   });
 
   testWidgets('comparison trend renders on phone and desktop', (tester) async {
@@ -4673,6 +4836,51 @@ void main() {
     expect(find.text('Spielende'), findsOneWidget);
     expect(
         find.byKey(const ValueKey('trend-chart-content-Ada')), findsOneWidget);
+  });
+
+  testWidgets('team scoring opens with a removable team identity filter',
+      (WidgetTester tester) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('team-score-filter.db');
+    addTearDown(database.close);
+    final date = DateTime(2026, 12, 1, 18);
+    MatchGame match(int id, int teamId) => MatchGame(
+          id: id,
+          createdAt: date,
+          location: 'Halle',
+          opponentTeam: 'Gegner $id',
+          matchDateTime: date,
+          matchTag: '',
+          matchType: 'Liga',
+          teamId: teamId,
+          players: const [],
+          events: const [],
+        );
+    await tester.runAsync(() async {
+      await TeamsRepository(database).save(const [
+        Team(id: 1, name: 'Team A', players: [], coaches: []),
+        Team(id: 2, name: 'Team B', players: [], coaches: []),
+      ]);
+      await MatchStatsRepository(database).save(MatchStatsState(matches: [
+        match(1, 1),
+        match(2, 2),
+      ]));
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: TeamsPage(database: database, initialTeamId: 1),
+    ));
+    await _pumpUi(tester);
+    await tester.tap(find.text('Punktewertungen'));
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('match-team-filter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-row-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-row-2')), findsNothing);
+    expect(find.text('Team A • Liga • 18:00 • Halle'), findsOneWidget);
+    tester
+        .widget<InputChip>(find.byKey(const ValueKey('match-team-filter')))
+        .onDeleted!();
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('match-row-2')), findsOneWidget);
   });
 
   testWidgets('match overview filters and multi-statistics show match details',
