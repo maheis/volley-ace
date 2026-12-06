@@ -49,6 +49,68 @@ void main() {
   final combined = combineMatchesForStatistics(matches);
   final playerId = combined.players.single.id;
 
+  test('opponent error trends include categorized and legacy point events', () {
+    final time = DateTime(2026, 11, 1, 18);
+    MatchEvent event(int id, String category,
+            {String kind = 'point', int? scorerId = 4}) =>
+        MatchEvent(
+          id: id,
+          playerId: scorerId,
+          playerName: scorerId == 4 ? 'Ada' : 'Gegner',
+          playerNumber: 7,
+          kind: kind,
+          category: category,
+          occurredAt: time.add(Duration(minutes: id)),
+        );
+    final match = game(1, 4).copyWith(events: [
+      event(1, 'Gegnerfehler'),
+      event(2, 'Gegnerfehler · Aufschlagfehler'),
+      event(3, 'Gegnerfehler · Sonstiges: Netz'),
+      event(4, 'Gegnerfehlerhaft'),
+      event(5, 'Angriff · Gegner Annahmefehler'),
+      event(6, 'Gegnerfehler · Netzfehler', kind: 'error'),
+      event(7, 'Gegnerfehler · Angrifffehler', scorerId: null),
+      event(8, 'Gegnerfehler · Provoziert', scorerId: 9),
+    ]);
+    expect(matchComparisonTrendSamples([match]).last.opponentErrors, 5);
+    final playerTrend = matchPlayerTrendSamples(match, [match], 4).last;
+    expect(playerTrend.opponentErrors, 5);
+    expect(playerTrend.points, 5);
+    expect(playerTrend.errors, 1);
+  });
+
+  test('opponent error comparison resets categorized counts per match', () {
+    final first = game(1, 0, hasPlayer: false);
+    final second = game(2, 0, hasPlayer: false);
+    MatchGame withErrors(MatchGame match, List<String> categories) =>
+        match.copyWith(
+          events: [
+            for (var index = 0; index < categories.length; index++)
+              MatchEvent(
+                id: index + 1,
+                playerId: null,
+                playerName: 'Gegner',
+                playerNumber: 0,
+                kind: 'point',
+                category: categories[index],
+                occurredAt: match.matchDateTime.add(Duration(minutes: index)),
+              ),
+          ],
+        );
+    final samples = matchComparisonTrendSamples([
+      withErrors(second, ['Gegnerfehler · Netzfehler']),
+      withErrors(first, ['Gegnerfehler', 'Gegnerfehler · Annahmefehler']),
+    ]);
+    final firstMatch =
+        samples.where((sample) => sample.matchIndex == 0).toList();
+    final secondMatch =
+        samples.where((sample) => sample.matchIndex == 1).toList();
+    expect(firstMatch.first.opponentErrors, 0);
+    expect(firstMatch.last.opponentErrors, 2);
+    expect(secondMatch.first.opponentErrors, 0);
+    expect(secondMatch.last.opponentErrors, 1);
+  });
+
   test('player comparison resets counters and preserves match participation',
       () {
     final samples = matchPlayerTrendSamples(

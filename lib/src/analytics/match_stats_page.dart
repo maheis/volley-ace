@@ -105,6 +105,9 @@ class MatchEvent {
   final int? replacedPlayerNumber;
   final ScoreboardRotationState? rotationState;
 
+  bool get isOpponentError =>
+      kind == 'point' && category.split(' · ').first == 'Gegnerfehler';
+
   List<int> get scorerIds => playerIds.isNotEmpty
       ? playerIds
       : playerId == null
@@ -1155,11 +1158,11 @@ List<MatchTrendSample> matchPlayerTrendSamples(
       if (eventBelongsToPlayer(event)) {
         if (event.kind == 'point') {
           points++;
-          if (event.category == 'Gegnerfehler') opponentErrors++;
         } else if (event.kind == 'error') {
           errors++;
         }
       }
+      if (event.isOpponentError) opponentErrors++;
       if (event.kind == 'point') {
         ourSetScore++;
       } else if (event.kind == 'error') {
@@ -1248,7 +1251,7 @@ List<MatchTrendSample> matchComparisonTrendSamples(
       if (event.kind == 'point') {
         points++;
         ourSetScore++;
-        if (event.category == 'Gegnerfehler') opponentErrors++;
+        if (event.isOpponentError) opponentErrors++;
       } else if (event.kind == 'error') {
         errors++;
         opponentSetScore++;
@@ -5082,8 +5085,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   Widget _buildPlayerSelectionView(MatchGame match) {
     return MatchScorerSelectionView(
       players: _fieldPlayersForScoring(match),
-      highlightedPlayerId: _pendingEventKind == 'point' &&
-              _pendingCategoryPath.firstOrNull == 'Aufschlag'
+      highlightedPlayerId: _pendingCategoryPath.firstOrNull == 'Aufschlag'
           ? _servingPlayerId(match)
           : null,
       countdownProgress: _scoringSelectionProgress,
@@ -5107,7 +5109,12 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
 
   Widget _buildCategorySelectionView(MatchGame match) {
     final isPoint = _pendingEventKind == 'point';
-    final categories = _categoriesAtPendingPath();
+    final hideServePoint = isPoint &&
+        _pendingCategoryPath.isEmpty &&
+        currentMatchServe(match).side == 1;
+    final categories = _categoriesAtPendingPath()
+        .where((category) => !hideServePoint || category.label != 'Aufschlag')
+        .toList();
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -5504,7 +5511,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
       if (event.kind == 'point') {
         points++;
         ourSetScore++;
-        if (event.category == _opponentErrorCategory) opponentErrors++;
+        if (event.isOpponentError) opponentErrors++;
       } else if (event.kind == 'error') {
         errors++;
         opponentSetScore++;

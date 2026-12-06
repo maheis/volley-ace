@@ -137,6 +137,64 @@ void main() {
     expect(receive.children.map((node) => node.label), contains('Zu langsam'));
   });
 
+  testWidgets(
+      'overall trend counts categorized opponent errors without players',
+      (tester) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('opponent-error-trend-ui');
+    addTearDown(database.close);
+    MatchEvent opponentError(int id, String category) => MatchEvent(
+          id: id,
+          playerId: null,
+          playerName: 'Gegner',
+          playerNumber: 0,
+          kind: 'point',
+          category: category,
+          occurredAt: start.add(Duration(minutes: id)),
+        );
+    final match = MatchGame(
+      id: 1,
+      createdAt: start,
+      location: 'Halle',
+      opponentTeam: 'Team Blau',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [],
+      events: [
+        opponentError(1, 'Gegnerfehler'),
+        opponentError(2, 'Gegnerfehler · Annahmefehler'),
+        opponentError(3, 'Gegnerfehler · Sonstiges: Netz'),
+        opponentError(4, 'Angriff · Gegner Annahmefehler'),
+      ],
+    );
+    await tester.runAsync(() => MatchStatsRepository(database).save(
+          MatchStatsState(matches: [match]),
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+        database: database,
+        initialMatchId: match.id,
+        initialSection: 'stats',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Zeitverlauf gesamt'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    final chart = tester.widget<CustomPaint>(find.descendant(
+      of: find.byKey(const ValueKey('trend-chart-content-Zeitverlauf gesamt')),
+      matching: find.byType(CustomPaint),
+    ));
+    final dynamic painter = chart.painter;
+    final samples = painter.samples as List<MatchTrendSample>;
+    expect(samples.last.opponentErrors, 3);
+    expect(samples.last.points, 4);
+  });
+
   test('custom Sonstiges details remain under their selected parent', () {
     final customEvents = [
       ...events,

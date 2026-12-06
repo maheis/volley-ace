@@ -1474,7 +1474,7 @@ class AppBackupService {
       if (event.kind == 'point') {
         points++;
         ourSetScore++;
-        if (event.category == 'Gegnerfehler') opponentErrors++;
+        if (event.isOpponentError) opponentErrors++;
       } else if (event.kind == 'error') {
         errors++;
         opponentSetScore++;

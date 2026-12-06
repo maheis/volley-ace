@@ -2105,6 +2105,28 @@ void main() {
       '2',
     );
 
+    await tester.tap(find.byKey(const ValueKey('record-error-button')));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-category-Aufschlag')));
+    await _pumpUi(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('select-player-1')),
+        matching: find.byKey(const ValueKey('serving-player-highlight')),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Zur Hauptkategorie'));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-category-Annahme')));
+    await _pumpUi(tester);
+    expect(
+        find.byKey(const ValueKey('serving-player-highlight')), findsNothing);
+    await tester.tap(find.byTooltip('Zur Hauptkategorie'));
+    await _pumpUi(tester);
+    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await _pumpUi(tester);
+
     await tester.tap(find.byKey(const ValueKey('add-timeline-note')));
     await _pumpUi(tester);
     await tester.enterText(
@@ -2478,6 +2500,37 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm-starting-serve')));
     await _pumpUi(tester);
     expect(find.text('Punktart auswählen'), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('select-category-Aufschlag')), findsNothing);
+    expect(
+        find.byKey(const ValueKey('select-category-Angriff')), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('record-error-button')));
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('select-category-Aufschlag')),
+        findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back).last);
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('record-point-button')));
+    await _pumpUi(tester);
+    final opponentError =
+        find.byKey(const ValueKey('select-category-Gegnerfehler'));
+    await tester.scrollUntilVisible(
+      opponentError,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(opponentError);
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(
+      const ValueKey('select-category-Gegnerfehler-Aufschlagfehler'),
+    ));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('record-point-button')));
+    await _pumpUi(tester);
+    expect(find.byKey(const ValueKey('select-category-Aufschlag')),
+        findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back).last);
     await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('match-history-appbar-button')));
@@ -3747,6 +3800,55 @@ void main() {
     );
 
     expect(fieldPlayersForScoring(match).map((player) => player.id), [1, 2, 3]);
+  });
+
+  testWidgets(
+      'serve errors do not highlight our player when the opponent serves', (
+    WidgetTester tester,
+  ) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('opponent-serve-error.db');
+    addTearDown(database.close);
+    final start = DateTime(2026, 12, 1, 18);
+    final match = MatchGame(
+      id: 1,
+      createdAt: start,
+      location: '',
+      opponentTeam: 'Gegner',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [MatchPlayer(id: 1, name: 'Ada', number: 7)],
+      events: const [],
+      rotationSetup: const ScoreboardRotationState(
+        league: 'U13',
+        left: RotationTeamState(
+          players: [RotationPlayer(id: 'match-1', name: 'Ada', number: 7)],
+          positions: ['match-1', null, null],
+        ),
+        right: RotationTeamState(),
+        servingSide: 1,
+      ),
+    );
+    await tester.runAsync(() => MatchStatsRepository(database).save(
+          MatchStatsState(matches: [match]),
+        ));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+        database: database,
+        initialMatchId: match.id,
+        initialSection: 'scoring',
+      ),
+    ));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('record-error-button')));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-category-Aufschlag')));
+    await _pumpUi(tester);
+
+    expect(find.byKey(const ValueKey('select-player-1')), findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('serving-player-highlight')), findsNothing);
   });
 
   testWidgets('scoring marks the current serving player', (
