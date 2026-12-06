@@ -299,7 +299,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] bei zeitstart fragen wer aufschlag hat, wenn es nicht bei der startausstellung explizt ausgewählt wurde - heißt bei startaufstellung ist per default kein aufschlag ausgewählt!
 - [x] nicht nach startaufstellung beim satz fragen
 - [x] bei gegnerfehler muss kein spieler ausgewählt werden!
-- [] auf der mannschaft "punktewertungen "aufrufen -> punnktewertung aufgrufen und filter diese mannschaft setzten!
+- [x] auf der mannschaft "punktewertungen "aufrufen -> punnktewertung aufgrufen und filter diese mannschaft setzten!
 
 ## Linux-Installation
 

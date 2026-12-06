@@ -2096,6 +2096,14 @@ void main() {
       find.byKey(const ValueKey('select-category-Aufschlag-Ass')),
     );
     await _pumpUi(tester);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('match-rotation-serve-number')),
+          )
+          .data,
+      '2',
+    );
 
     await tester.tap(find.byKey(const ValueKey('add-timeline-note')));
     await _pumpUi(tester);
@@ -4439,6 +4447,57 @@ void main() {
     );
     expect(positionTwoAfter.dx, lessThan(courtRect.left + courtRect.width / 3));
     expect(find.byKey(const ValueKey('match-rotation-court')), findsOneWidget);
+  });
+
+  testWidgets('rotation marks position one only when our team serves', (
+    WidgetTester tester,
+  ) async {
+    const rotation = ScoreboardRotationState(
+      league: 'U13',
+      left: RotationTeamState(
+        players: [RotationPlayer(id: 'one', name: 'Ada', number: 7)],
+        positions: ['one', null, null],
+      ),
+      right: RotationTeamState(),
+      servingSide: 0,
+    );
+    Widget view(ScoreboardRotationState state, int number) => MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: MatchRotationView(
+                rotation: state,
+                teamName: 'Team',
+                serveNumber: number,
+              ),
+            ),
+          ),
+        );
+
+    await tester.pumpWidget(view(rotation, 1));
+    expect(find.byKey(const ValueKey('match-rotation-server-indicator')),
+        findsOneWidget);
+    expect(find.text('1'), findsWidgets);
+    expect(
+      tester
+          .widget<Text>(
+              find.byKey(const ValueKey('match-rotation-serve-number')))
+          .data,
+      '1',
+    );
+    await tester.pumpWidget(view(rotation, 2));
+    expect(
+      tester
+          .widget<Text>(
+              find.byKey(const ValueKey('match-rotation-serve-number')))
+          .data,
+      '2',
+    );
+    await tester.pumpWidget(view(rotation.copyWith(servingSide: 1), 1));
+    expect(find.byKey(const ValueKey('match-rotation-server-indicator')),
+        findsNothing);
+    await tester.pumpWidget(view(rotation.copyWith(servingSide: -1), 1));
+    expect(find.byKey(const ValueKey('match-rotation-server-indicator')),
+        findsNothing);
   });
 
   testWidgets('match rotation view supports drag and drop position swaps', (

@@ -385,6 +385,14 @@ void main() {
     }
     expect(find.text('Aufstellung zu diesem Zeitpunkt'), findsOneWidget);
     expect(find.text('Spieler 2'), findsWidgets);
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey('match-rotation-serve-number')),
+          )
+          .data,
+      '1',
+    );
     await tester.tap(find.byTooltip('Schließen'));
     for (var frame = 0; frame < 2; frame++) {
       await tester.pump(const Duration(milliseconds: 100));

@@ -1506,6 +1506,11 @@ ScoreboardRotationState? rotationAtMatchEvent(
   MatchEvent targetEvent,
 ) {
   if (match.rotationSetup == null) return null;
+  final matchAtEvent = _matchThroughEvent(match, targetEvent);
+  return matchAtEvent == null ? null : rotationAfterMatchEvents(matchAtEvent);
+}
+
+MatchGame? _matchThroughEvent(MatchGame match, MatchEvent targetEvent) {
   final events = List<MatchEvent>.from(match.events)
     ..sort((first, second) {
       final timeOrder = first.occurredAt.compareTo(second.occurredAt);
@@ -1513,9 +1518,7 @@ ScoreboardRotationState? rotationAtMatchEvent(
     });
   final targetIndex = events.indexWhere((event) => event.id == targetEvent.id);
   if (targetIndex < 0) return null;
-  return rotationAfterMatchEvents(
-    match.copyWith(events: events.take(targetIndex + 1).toList()),
-  );
+  return match.copyWith(events: events.take(targetIndex + 1).toList());
 }
 
 int startingServeSideForMatch(MatchGame match) {
@@ -4404,6 +4407,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
             );
     return MatchRotationView(
       rotation: rotation,
+      serveNumber: currentMatchServe(match).number,
       teamName: rotation.left.name,
       teamColor: sourceTeam?.primaryColorValue == null
           ? const Color(0xFF1976D2)
@@ -5660,6 +5664,7 @@ class MatchRotationView extends StatefulWidget {
     super.key,
     required this.rotation,
     required this.teamName,
+    this.serveNumber,
     this.teamColor = const Color(0xFF1976D2),
     this.showOnLeft = true,
     this.onSideChanged,
@@ -5672,6 +5677,7 @@ class MatchRotationView extends StatefulWidget {
 
   final ScoreboardRotationState rotation;
   final String teamName;
+  final int? serveNumber;
   final Color teamColor;
   final bool showOnLeft;
   final ValueChanged<bool>? onSideChanged;
@@ -5954,6 +5960,41 @@ class _MatchRotationViewState extends State<MatchRotationView> {
                 ),
               ),
             ),
+            if (serving)
+              Positioned(
+                top: -5,
+                right: -14,
+                child: Tooltip(
+                  message: widget.serveNumber == null
+                      ? 'Aufschlag'
+                      : '${widget.serveNumber}. Aufschlag',
+                  child: Row(
+                    key: const ValueKey('match-rotation-server-indicator'),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.sports_volleyball,
+                        color: Colors.white,
+                        size: 18,
+                        shadows: [Shadow(color: Colors.black87, blurRadius: 3)],
+                      ),
+                      if (widget.serveNumber != null)
+                        Text(
+                          '${widget.serveNumber}',
+                          key: const ValueKey('match-rotation-serve-number'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            shadows: [
+                              Shadow(color: Colors.black87, blurRadius: 3)
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 3),
@@ -6958,6 +6999,7 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
   Future<void> _showLineupAtEvent(MatchEvent event) async {
     final rotation = rotationAtMatchEvent(_match, event);
     if (rotation == null) return;
+    final matchAtEvent = _matchThroughEvent(_match, event);
     await showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -6984,6 +7026,9 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
                   child: SingleChildScrollView(
                     child: MatchRotationView(
                       rotation: rotation,
+                      serveNumber: matchAtEvent == null
+                          ? null
+                          : currentMatchServe(matchAtEvent).number,
                       teamName: rotation.left.name,
                       showOnLeft: _match.rotationIsOnLeft,
                     ),
