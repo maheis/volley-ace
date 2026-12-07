@@ -5358,26 +5358,19 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              _CategoryTreeStatsTable(
-                title: 'Punkte pro Spieler',
-                tree: categoryStatisticsTree(
+              _PlayerCategoryStatsTable(
+                title: 'Punkte und Fehler pro Spieler',
+                pointTree: categoryStatisticsTree(
                   match.events,
                   statisticsMatch.players,
                   kind: 'point',
                 ),
-                players: statisticsMatch.players,
-                kind: 'point',
-              ),
-              const SizedBox(height: 12),
-              _CategoryTreeStatsTable(
-                title: 'Fehler pro Spieler',
-                tree: categoryStatisticsTree(
+                errorTree: categoryStatisticsTree(
                   match.events,
                   statisticsMatch.players,
                   kind: 'error',
                 ),
                 players: statisticsMatch.players,
-                kind: 'error',
               ),
               const SizedBox(height: 12),
               const Text(
@@ -8075,6 +8068,219 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                                 ],
                               ],
                             ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerCategoryStatsTable extends StatefulWidget {
+  const _PlayerCategoryStatsTable({
+    required this.title,
+    required this.pointTree,
+    required this.errorTree,
+    required this.players,
+  });
+
+  final String title;
+  final List<CategoryStatisticNode> pointTree;
+  final List<CategoryStatisticNode> errorTree;
+  final List<MatchPlayer> players;
+
+  @override
+  State<_PlayerCategoryStatsTable> createState() =>
+      _PlayerCategoryStatsTableState();
+}
+
+class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
+  final Set<String> _expandedPaths = <String>{};
+
+  String _path(CategoryStatisticNode node) => '${node.depth}:${node.label}';
+
+  String _expansionKey(String kind, CategoryStatisticNode node) =>
+      '$kind:${_path(node)}';
+
+  List<({CategoryStatisticNode node, String kind})> _rowsForTree(
+    List<CategoryStatisticNode> tree,
+    String kind,
+  ) {
+    final rows = <({CategoryStatisticNode node, String kind})>[];
+
+    void addVisible(CategoryStatisticNode node) {
+      if (!node.hasData) return;
+      rows.add((node: node, kind: kind));
+      if (!_expandedPaths.contains(_expansionKey(kind, node))) return;
+      for (final child in node.children) {
+        addVisible(child);
+      }
+    }
+
+    for (final root in tree) {
+      if (!root.hasData) continue;
+      rows.add((node: root, kind: kind));
+      if (!_expandedPaths.contains(_expansionKey(kind, root))) continue;
+      for (final child in root.children) {
+        addVisible(child);
+      }
+    }
+    return rows;
+  }
+
+  Iterable<CategoryStatisticNode> _allNodes(
+    List<CategoryStatisticNode> tree,
+  ) sync* {
+    for (final node in tree) {
+      yield node;
+      for (final child in _allNodes(node.children)) {
+        yield child;
+      }
+    }
+  }
+
+  bool get _hasUnassigned => [
+        ..._allNodes(widget.pointTree),
+        ..._allNodes(widget.errorTree),
+      ].any((node) =>
+          node.pointsByPlayer.containsKey(null) ||
+          node.errorsByPlayer.containsKey(null));
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = [
+      ..._rowsForTree(widget.pointTree, 'point'),
+      ..._rowsForTree(widget.errorTree, 'error'),
+    ];
+    if (rows.isEmpty) {
+      return const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('Noch keine Punkte oder Fehler erfasst.'),
+        ),
+      );
+    }
+
+    return Card(
+      key: const ValueKey('category-tree-player-stats'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.title,
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 205,
+                  child: DataTable(
+                    key: const ValueKey('category-tree-player-category-table'),
+                    columns: const [
+                      DataColumn(label: Text('Art / Wertung')),
+                    ],
+                    rows: [
+                      for (final row in rows)
+                        DataRow(
+                          cells: [
+                            DataCell(
+                              SizedBox(
+                                width: 185,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (row.node.children.isNotEmpty)
+                                      IconButton(
+                                        key: ValueKey(
+                                          'toggle-player-category-${row.kind}-${row.node.depth}-${row.node.label}',
+                                        ),
+                                        tooltip: _expandedPaths.contains(
+                                                _expansionKey(
+                                                    row.kind, row.node))
+                                            ? '${row.node.label} zuklappen'
+                                            : '${row.node.label} aufklappen',
+                                        onPressed: () => setState(() {
+                                          final key =
+                                              _expansionKey(row.kind, row.node);
+                                          if (!_expandedPaths.add(key)) {
+                                            _expandedPaths.remove(key);
+                                          }
+                                        }),
+                                        icon: Icon(
+                                          _expandedPaths.contains(_expansionKey(
+                                                  row.kind, row.node))
+                                              ? Icons.expand_less
+                                              : Icons.expand_more,
+                                          size: 18,
+                                        ),
+                                      ),
+                                    if (row.node.children.isEmpty)
+                                      const SizedBox(width: 40),
+                                    Flexible(
+                                      child: Text(
+                                        '${row.node.label} · ${row.kind == 'point' ? 'Punkte' : 'Fehler'}',
+                                        style: TextStyle(
+                                          color: row.kind == 'point'
+                                              ? Colors.green
+                                              : const Color(0xFFc62828),
+                                          fontWeight: row.node.children.isEmpty
+                                              ? FontWeight.normal
+                                              : FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      key: const ValueKey('category-tree-player-value-table'),
+                      columns: [
+                        for (final player in widget.players)
+                          DataColumn(
+                            label: Text(player.id == -1
+                                ? 'Unbekannt'
+                                : player.id == -2
+                                    ? 'Mannschaft'
+                                    : '${player.name} · ${player.number}'),
+                          ),
+                        if (_hasUnassigned)
+                          const DataColumn(label: Text('Nicht zugeordnet')),
+                      ],
+                      rows: [
+                        for (final row in rows)
+                          DataRow(
+                            cells: [
+                              for (final player in widget.players)
+                                DataCell(Text(
+                                  '${(row.kind == 'point' ? row.node.pointsByPlayer : row.node.errorsByPlayer)[player.id] ?? 0}',
+                                  style: TextStyle(
+                                    fontWeight: row.node.children.isEmpty
+                                        ? FontWeight.normal
+                                        : FontWeight.bold,
+                                  ),
+                                )),
+                              if (_hasUnassigned)
+                                DataCell(Text(
+                                  '${(row.kind == 'point' ? row.node.pointsByPlayer : row.node.errorsByPlayer)[null] ?? 0}',
+                                )),
+                            ],
+                          ),
                       ],
                     ),
                   ),

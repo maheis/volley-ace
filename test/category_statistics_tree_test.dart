@@ -371,132 +371,88 @@ void main() {
     expect((totalErrorsTable.columns.last.label as Text).data, 'Gesamt');
     expect((totalErrorsTable.rows.first.cells.single.child as Text).data, '2');
 
-    final playerPointsCard = find.byKey(
-      const ValueKey('category-tree-stats-point-Punkte pro Spieler'),
-    );
+    final playerStatsCard =
+        find.byKey(const ValueKey('category-tree-player-stats'));
     await tester.scrollUntilVisible(
-      playerPointsCard,
-      350,
-      scrollable: find.byType(Scrollable).first,
-    );
-    final playerValueTable = find.byKey(
-      const ValueKey('category-tree-value-table-Punkte pro Spieler'),
-    );
-    await tester.drag(playerValueTable, const Offset(-220, 0));
-    await tester.pump();
-    expect(
-        find.descendant(
-          of: playerPointsCard,
-          matching: find.text('Gesamt · Punkte'),
-        ),
-        findsOneWidget);
-    expect(
-        find.descendant(
-          of: playerPointsCard,
-          matching: find.text('Ass · Punkte'),
-        ),
-        findsNothing);
-    expect(
-        find.descendant(
-          of: playerPointsCard,
-          matching: find.textContaining('Fehler'),
-        ),
-        findsNothing);
-
-    await tester.scrollUntilVisible(
-      playerPointsCard,
-      350,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pump();
-    final expandRoot = find.byKey(
-      const ValueKey('toggle-category-Punkte pro Spieler-Gesamt-Punkte'),
-    );
-    await tester.ensureVisible(expandRoot);
-    await tester.tap(expandRoot);
-    await tester.pump();
-    expect(
-        find.descendant(
-          of: playerPointsCard,
-          matching: find.text('Aufschlag · Punkte'),
-        ),
-        findsOneWidget);
-    final collapseServe = find.byKey(
-      const ValueKey('toggle-category-Punkte pro Spieler-Aufschlag-Punkte'),
-    );
-    await tester.ensureVisible(collapseServe);
-    await tester.tap(collapseServe);
-    await tester.pump();
-    expect(
-        find.descendant(
-          of: playerPointsCard,
-          matching: find.text('Ass · Punkte'),
-        ),
-        findsOneWidget);
-
-    await tester.ensureVisible(collapseServe);
-    await tester.tap(collapseServe);
-    await tester.pump();
-    expect(
-        find.descendant(
-          of: playerPointsCard,
-          matching: find.text('Ass · Punkte'),
-        ),
-        findsNothing);
-    expect(find.text('Ada · 7'), findsWidgets);
-    expect(find.text('Berta · 8'), findsWidgets);
-    expect(find.text('Mannschaft'), findsWidgets);
-
-    final playerErrorsCard = find.byKey(
-      const ValueKey('category-tree-stats-error-Fehler pro Spieler'),
-    );
-    await tester.scrollUntilVisible(
-      playerErrorsCard,
+      playerStatsCard,
       350,
       scrollable: find.byType(Scrollable).first,
     );
     expect(
-        find.descendant(
-          of: playerErrorsCard,
-          matching: find.text('Gesamt · Fehler'),
-        ),
-        findsOneWidget);
-    final expandErrorRoot = find.byKey(
-      const ValueKey('toggle-category-Fehler pro Spieler-Gesamt-Fehler'),
+      find.descendant(
+        of: playerStatsCard,
+        matching: find.text('Gesamt · Punkte'),
+      ),
+      findsOneWidget,
     );
-    await tester.ensureVisible(expandErrorRoot);
-    await tester.tap(expandErrorRoot);
+    expect(
+      find.descendant(
+        of: playerStatsCard,
+        matching: find.text('Gesamt · Fehler'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: playerStatsCard,
+              matching: find.text('Gesamt · Punkte'),
+            ),
+          )
+          .style
+          ?.color,
+      Colors.green,
+    );
+    final playerValueTable = tester.widget<DataTable>(
+      find.byKey(const ValueKey('category-tree-player-value-table')),
+    );
+    expect(playerValueTable.columns, hasLength(players.length + 1));
+    final pointsByPlayerToggle =
+        find.byKey(const ValueKey('toggle-player-category-point-0-Gesamt'));
+    final errorsByPlayerToggle =
+        find.byKey(const ValueKey('toggle-player-category-error-0-Gesamt'));
+    expect(pointsByPlayerToggle, findsOneWidget);
+    expect(errorsByPlayerToggle, findsOneWidget);
+    await tester.ensureVisible(playerStatsCard);
+    await tester.pump();
+    await tester.tap(pointsByPlayerToggle);
     await tester.pump();
     expect(
-        find.descendant(
-          of: playerErrorsCard,
-          matching: find.text('Aufschlag · Fehler'),
-        ),
-        findsOneWidget);
-    expect(
-        find.descendant(
-          of: playerErrorsCard,
-          matching: find.text('Ball ins Netz · Fehler'),
-        ),
-        findsNothing);
-    final expandServeError = find.byKey(
-      const ValueKey('toggle-category-Fehler pro Spieler-Aufschlag-Fehler'),
+      find.descendant(
+        of: playerStatsCard,
+        matching: find.text('Aufschlag · Punkte'),
+      ),
+      findsOneWidget,
     );
-    await tester.ensureVisible(expandServeError);
-    await tester.tap(expandServeError);
+    expect(
+      find.descendant(
+        of: playerStatsCard,
+        matching: find.text('Aufschlag · Fehler'),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: playerStatsCard,
+              matching: find.text('Gesamt · Fehler'),
+            ),
+          )
+          .style
+          ?.color,
+      const Color(0xFFc62828),
+    );
+    await tester.tap(errorsByPlayerToggle);
     await tester.pump();
     expect(
-        find.descendant(
-          of: playerErrorsCard,
-          matching: find.text('Ball ins Netz · Fehler'),
-        ),
-        findsOneWidget);
-    expect(
-        find.descendant(
-          of: playerErrorsCard,
-          matching: find.textContaining('Punkte'),
-        ),
-        findsNothing);
+      find.descendant(
+        of: playerStatsCard,
+        matching: find.text('Aufschlag · Fehler'),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
