@@ -7873,23 +7873,25 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
 
   String _path(CategoryStatisticNode node) => '${node.depth}:${node.label}';
 
+  TextStyle _rowStyle(CategoryStatisticNode node) => TextStyle(
+        fontSize: node.depth == 0 ? null : 12,
+        fontWeight: node.depth == 0 ? FontWeight.bold : FontWeight.normal,
+        fontStyle: node.depth >= 2 ? FontStyle.italic : FontStyle.normal,
+      );
+
   double _rowHeight(
     BuildContext context,
     CategoryStatisticNode node,
     String metricLabel,
   ) {
-    final style = Theme.of(context).textTheme.bodyMedium!.merge(
-          TextStyle(
-            fontWeight:
-                node.children.isEmpty ? FontWeight.normal : FontWeight.bold,
-          ),
-        );
+    final style =
+        Theme.of(context).textTheme.bodyMedium!.merge(_rowStyle(node));
     final painter = TextPainter(
       text: TextSpan(text: '${node.label} · $metricLabel', style: style),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout(
-        maxWidth: (185 - (node.children.isEmpty ? 40 : 48))
+        maxWidth: (185 - node.depth * 4 - (node.children.isEmpty ? 40 : 48))
             .clamp(1.0, 185.0)
             .toDouble(),
       );
@@ -8002,6 +8004,12 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    SizedBox(
+                                      key: ValueKey(
+                                        'indent-category-${widget.title}-${tableRows[index].node.depth}-${tableRows[index].node.label}',
+                                      ),
+                                      width: tableRows[index].node.depth * 4,
+                                    ),
                                     if (tableRows[index]
                                         .node
                                         .children
@@ -8037,14 +8045,10 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                                       child: Text(
                                         '${tableRows[index].node.label} · ${tableRows[index].metric.label}',
                                         softWrap: true,
-                                        style: TextStyle(
+                                        style: _rowStyle(
+                                          tableRows[index].node,
+                                        ).copyWith(
                                           color: tableRows[index].metric.color,
-                                          fontWeight: tableRows[index]
-                                                  .node
-                                                  .children
-                                                  .isEmpty
-                                              ? FontWeight.normal
-                                              : FontWeight.bold,
                                         ),
                                       ),
                                     ),
@@ -8092,13 +8096,8 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                                     child: Center(
                                       child: Text(
                                         '${widget.kind == 'point' ? tableRows[index].node.pointsCount : tableRows[index].node.errorsCount}',
-                                        style: TextStyle(
-                                          fontWeight: tableRows[index]
-                                                  .node
-                                                  .children
-                                                  .isEmpty
-                                              ? FontWeight.normal
-                                              : FontWeight.bold,
+                                        style: _rowStyle(
+                                          tableRows[index].node,
                                         ),
                                       ),
                                     ),

@@ -362,6 +362,61 @@ void main() {
         ),
         findsOneWidget);
     expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: totalPointsCard,
+              matching: find.text('Gesamt · Punkte'),
+            ),
+          )
+          .style
+          ?.fontWeight,
+      FontWeight.bold,
+    );
+    final totalPointsToggle = find.byKey(
+      const ValueKey('toggle-category-Punkte gesamt-Gesamt-Punkte'),
+    );
+    await tester.ensureVisible(totalPointsToggle);
+    await tester.tap(totalPointsToggle);
+    await tester.pump();
+    final overallServeLabel = tester.widget<Text>(
+      find.descendant(
+        of: totalPointsCard,
+        matching: find.text('Aufschlag · Punkte'),
+      ),
+    );
+    expect(overallServeLabel.style?.fontWeight, FontWeight.normal);
+    expect(
+      tester
+          .widget<SizedBox>(
+            find.byKey(
+              const ValueKey(
+                'indent-category-Punkte gesamt-1-Aufschlag',
+              ),
+            ),
+          )
+          .width,
+      4,
+    );
+    final overallServeToggle = find.byKey(
+      const ValueKey('toggle-category-Punkte gesamt-Aufschlag-Punkte'),
+    );
+    await tester.ensureVisible(overallServeToggle);
+    await tester.tap(overallServeToggle);
+    await tester.pump();
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: totalPointsCard,
+              matching: find.text('Ass · Punkte'),
+            ),
+          )
+          .style
+          ?.fontStyle,
+      FontStyle.italic,
+    );
+    expect(
         find.byKey(
           const ValueKey('category-tree-category-table-Punkte gesamt'),
         ),
