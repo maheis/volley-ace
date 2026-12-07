@@ -7855,7 +7855,7 @@ class _SetsOverview extends StatelessWidget {
   }
 }
 
-class _CategoryTreeStatsTable extends StatelessWidget {
+class _CategoryTreeStatsTable extends StatefulWidget {
   const _CategoryTreeStatsTable({
     required this.title,
     required this.tree,
@@ -7870,13 +7870,45 @@ class _CategoryTreeStatsTable extends StatelessWidget {
   final String? kind;
   final bool totalsOnly;
 
-  List<CategoryStatisticNode> get _rows => [
-        for (final node in tree)
-          if (node.hasData) ...[
-            node,
-            ..._descendants(node),
-          ],
-      ];
+  @override
+  State<_CategoryTreeStatsTable> createState() =>
+      _CategoryTreeStatsTableState();
+}
+
+class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
+  final Set<String> _expandedPaths = <String>{};
+
+  String _path(CategoryStatisticNode node) => '${node.depth}:${node.label}';
+
+  List<CategoryStatisticNode> get _rows {
+    final rows = <CategoryStatisticNode>[];
+    void addVisible(CategoryStatisticNode node) {
+      if (!node.hasData) return;
+      rows.add(node);
+      if (node.depth == 0) {
+        for (final child in node.children) {
+          addVisible(child);
+        }
+        return;
+      }
+      if (!_expandedPaths.contains(_path(node))) return;
+      for (final child in node.children) {
+        addVisible(child);
+      }
+    }
+
+    for (final node in widget.tree) {
+      addVisible(node);
+    }
+    return rows;
+  }
+
+  Iterable<CategoryStatisticNode> get _allRows sync* {
+    for (final node in widget.tree) {
+      yield node;
+      yield* _descendants(node);
+    }
+  }
 
   Iterable<CategoryStatisticNode> _descendants(
     CategoryStatisticNode node,
@@ -7887,16 +7919,16 @@ class _CategoryTreeStatsTable extends StatelessWidget {
     }
   }
 
-  bool get _hasUnassigned => _rows.any((node) =>
+  bool get _hasUnassigned => _allRows.any((node) =>
       node.pointsByPlayer.containsKey(null) ||
       node.errorsByPlayer.containsKey(null));
 
   @override
   Widget build(BuildContext context) {
     final metrics = [
-      if (kind == null || kind == 'point')
+      if (widget.kind == null || widget.kind == 'point')
         (label: 'Punkte', color: Colors.green),
-      if (kind == null || kind == 'error')
+      if (widget.kind == null || widget.kind == 'error')
         (label: 'Fehler', color: const Color(0xFFc62828)),
     ];
     if (_rows.isEmpty) {
@@ -7908,14 +7940,15 @@ class _CategoryTreeStatsTable extends StatelessWidget {
       );
     }
     return Card(
-      key: ValueKey('category-tree-stats-${kind ?? 'all'}-$title'),
+      key: ValueKey(
+          'category-tree-stats-${widget.kind ?? 'all'}-${widget.title}'),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              title,
+              widget.title,
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
@@ -7924,10 +7957,10 @@ class _CategoryTreeStatsTable extends StatelessWidget {
               child: DataTable(
                 columns: [
                   const DataColumn(label: Text('Art / Wertung')),
-                  if (totalsOnly)
+                  if (widget.totalsOnly)
                     const DataColumn(label: Text('Gesamt'), numeric: true)
                   else ...[
-                    for (final player in players)
+                    for (final player in widget.players)
                       DataColumn(
                         label: Text(player.id == -1
                             ? 'Unbekannt'
@@ -7951,21 +7984,54 @@ class _CategoryTreeStatsTable extends StatelessWidget {
                                 padding: EdgeInsets.only(
                                   left: node.depth * 16.0,
                                 ),
-                                child: Text(
-                                  '${node.label} · ${metric.label}',
-                                  style: TextStyle(
-                                    color: metric.color,
-                                    fontWeight: node.children.isEmpty
-                                        ? FontWeight.normal
-                                        : FontWeight.bold,
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (node.children.isNotEmpty)
+                                      IconButton(
+                                        key: ValueKey(
+                                          'toggle-category-${widget.title}-${node.label}-${metric.label}',
+                                        ),
+                                        tooltip:
+                                            _expandedPaths.contains(_path(node))
+                                                ? '${node.label} zuklappen'
+                                                : '${node.label} aufklappen',
+                                        onPressed: () => setState(() {
+                                          final path = _path(node);
+                                          if (_expandedPaths.contains(path)) {
+                                            _expandedPaths.remove(path);
+                                          } else {
+                                            _expandedPaths.add(path);
+                                          }
+                                        }),
+                                        icon: Icon(
+                                          _expandedPaths.contains(_path(node))
+                                              ? Icons.expand_less
+                                              : Icons.expand_more,
+                                          size: 18,
+                                        ),
+                                      ),
+                                    if (node.children.isEmpty)
+                                      const SizedBox(width: 40),
+                                    Flexible(
+                                      child: Text(
+                                        '${node.label} · ${metric.label}',
+                                        style: TextStyle(
+                                          color: metric.color,
+                                          fontWeight: node.children.isEmpty
+                                              ? FontWeight.normal
+                                              : FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
-                          if (totalsOnly)
+                          if (widget.totalsOnly)
                             DataCell(Text(
-                              '${kind == 'point' ? node.pointsCount : node.errorsCount}',
+                              '${widget.kind == 'point' ? node.pointsCount : node.errorsCount}',
                               style: TextStyle(
                                 fontWeight: node.children.isEmpty
                                     ? FontWeight.normal
@@ -7973,7 +8039,7 @@ class _CategoryTreeStatsTable extends StatelessWidget {
                               ),
                             ))
                           else ...[
-                            for (final player in players)
+                            for (final player in widget.players)
                               DataCell(Text(
                                 '${(metric.label == 'Punkte' ? node.pointsByPlayer : node.errorsByPlayer)[player.id] ?? 0}',
                                 style: TextStyle(

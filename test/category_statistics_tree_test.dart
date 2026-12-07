@@ -348,13 +348,18 @@ void main() {
       (totalPointsTable.rows.first.cells.last.child as Text).data,
       '3',
     );
-    final totalPointRows = totalPointsTable.rows
-        .map((row) => (row.cells.first.child as SizedBox).child as Padding)
-        .map((padding) => (padding.child as Text).data)
-        .toList();
-    expect(totalPointRows, contains('Gesamt · Punkte'));
-    expect(totalPointRows, contains('Aufschlag · Punkte'));
-    expect(totalPointRows, isNot(contains('Fehler')));
+    expect(
+        find.descendant(
+          of: totalPointsCard,
+          matching: find.text('Gesamt · Punkte'),
+        ),
+        findsOneWidget);
+    expect(
+        find.descendant(
+          of: totalPointsCard,
+          matching: find.textContaining('Fehler'),
+        ),
+        findsNothing);
     final totalErrorsTable = tester.widget<DataTable>(find.descendant(
       of: totalErrorsCard,
       matching: find.byType(DataTable),
@@ -371,20 +376,61 @@ void main() {
       350,
       scrollable: find.byType(Scrollable).first,
     );
-    final playerPointsTable = tester.widget<DataTable>(find.descendant(
-      of: playerPointsCard,
-      matching: find.byType(DataTable),
-    ));
-    final pointRowLabels = playerPointsTable.rows
-        .map((row) => (row.cells.first.child as SizedBox).child as Padding)
-        .map((padding) => (padding.child as Text).data)
-        .toList();
-    expect(pointRowLabels, contains('Gesamt · Punkte'));
-    expect(pointRowLabels, contains('Aufschlag · Punkte'));
-    expect(pointRowLabels, contains('Ass · Punkte'));
-    expect(pointRowLabels, isNot(contains('Fehler')));
-    expect(find.text('Ada · 7'), findsOneWidget);
-    expect(find.text('Berta · 8'), findsOneWidget);
+    expect(
+        find.descendant(
+          of: playerPointsCard,
+          matching: find.text('Gesamt · Punkte'),
+        ),
+        findsOneWidget);
+    expect(
+        find.descendant(
+          of: playerPointsCard,
+          matching: find.text('Aufschlag · Punkte'),
+        ),
+        findsOneWidget);
+    expect(
+        find.descendant(
+          of: playerPointsCard,
+          matching: find.text('Ass · Punkte'),
+        ),
+        findsNothing);
+    expect(
+        find.descendant(
+          of: playerPointsCard,
+          matching: find.textContaining('Fehler'),
+        ),
+        findsNothing);
+
+    await tester.scrollUntilVisible(
+      playerPointsCard,
+      350,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
+    final collapseServe = find.byKey(
+      const ValueKey('toggle-category-Punkte pro Spieler-Aufschlag-Punkte'),
+    );
+    await tester.ensureVisible(collapseServe);
+    await tester.tap(collapseServe);
+    await tester.pump();
+    expect(
+        find.descendant(
+          of: playerPointsCard,
+          matching: find.text('Ass · Punkte'),
+        ),
+        findsOneWidget);
+
+    await tester.ensureVisible(collapseServe);
+    await tester.tap(collapseServe);
+    await tester.pump();
+    expect(
+        find.descendant(
+          of: playerPointsCard,
+          matching: find.text('Ass · Punkte'),
+        ),
+        findsNothing);
+    expect(find.text('Ada · 7'), findsWidgets);
+    expect(find.text('Berta · 8'), findsWidgets);
     expect(find.text('Mannschaft'), findsWidgets);
 
     final playerErrorsCard = find.byKey(
@@ -395,18 +441,42 @@ void main() {
       350,
       scrollable: find.byType(Scrollable).first,
     );
-    final playerErrorsTable = tester.widget<DataTable>(find.descendant(
-      of: playerErrorsCard,
-      matching: find.byType(DataTable),
-    ));
-    final errorRowLabels = playerErrorsTable.rows
-        .map((row) => (row.cells.first.child as SizedBox).child as Padding)
-        .map((padding) => (padding.child as Text).data)
-        .toList();
-    expect(errorRowLabels, contains('Gesamt · Fehler'));
-    expect(errorRowLabels, contains('Aufschlag · Fehler'));
-    expect(errorRowLabels, contains('Ball ins Netz · Fehler'));
-    expect(errorRowLabels, isNot(contains('Punkte')));
+    expect(
+        find.descendant(
+          of: playerErrorsCard,
+          matching: find.text('Gesamt · Fehler'),
+        ),
+        findsOneWidget);
+    expect(
+        find.descendant(
+          of: playerErrorsCard,
+          matching: find.text('Aufschlag · Fehler'),
+        ),
+        findsOneWidget);
+    expect(
+        find.descendant(
+          of: playerErrorsCard,
+          matching: find.text('Ball ins Netz · Fehler'),
+        ),
+        findsNothing);
+    final expandServeError = find.byKey(
+      const ValueKey('toggle-category-Fehler pro Spieler-Aufschlag-Fehler'),
+    );
+    await tester.ensureVisible(expandServeError);
+    await tester.tap(expandServeError);
+    await tester.pump();
+    expect(
+        find.descendant(
+          of: playerErrorsCard,
+          matching: find.text('Ball ins Netz · Fehler'),
+        ),
+        findsOneWidget);
+    expect(
+        find.descendant(
+          of: playerErrorsCard,
+          matching: find.textContaining('Punkte'),
+        ),
+        findsNothing);
     expect(tester.takeException(), isNull);
   });
 
