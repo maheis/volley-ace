@@ -7926,6 +7926,7 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
 
   @override
   Widget build(BuildContext context) {
+    final rows = _rows;
     final metrics = [
       if (widget.kind == null || widget.kind == 'point')
         (label: 'Punkte', color: Colors.green),
@@ -7953,111 +7954,132 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                columns: [
-                  const DataColumn(label: Text('Art / Wertung')),
-                  if (widget.totalsOnly)
-                    const DataColumn(label: Text('Gesamt'), numeric: true)
-                  else ...[
-                    for (final player in widget.players)
-                      DataColumn(
-                        label: Text(player.id == -1
-                            ? 'Unbekannt'
-                            : player.id == -2
-                                ? 'Mannschaft'
-                                : '${player.name} · ${player.number}'),
-                      ),
-                    if (_hasUnassigned)
-                      const DataColumn(label: Text('Nicht zugeordnet')),
-                  ],
-                ],
-                rows: [
-                  for (final node in _rows)
-                    for (final metric in metrics)
-                      DataRow(
-                        cells: [
-                          DataCell(
-                            SizedBox(
-                              width: 205,
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  left: node.depth * 16.0,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (node.children.isNotEmpty)
-                                      IconButton(
-                                        key: ValueKey(
-                                          'toggle-category-${widget.title}-${node.label}-${metric.label}',
-                                        ),
-                                        tooltip:
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 205,
+                  child: DataTable(
+                    key: ValueKey(
+                        'category-tree-category-table-${widget.title}'),
+                    columns: const [
+                      DataColumn(label: Text('Art / Wertung')),
+                    ],
+                    rows: [
+                      for (final node in rows)
+                        for (final metric in metrics)
+                          DataRow(
+                            cells: [
+                              DataCell(
+                                SizedBox(
+                                  width: 185,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (node.children.isNotEmpty)
+                                        IconButton(
+                                          key: ValueKey(
+                                            'toggle-category-${widget.title}-${node.label}-${metric.label}',
+                                          ),
+                                          tooltip: _expandedPaths
+                                                  .contains(_path(node))
+                                              ? '${node.label} zuklappen'
+                                              : '${node.label} aufklappen',
+                                          onPressed: () => setState(() {
+                                            final path = _path(node);
+                                            if (_expandedPaths.contains(path)) {
+                                              _expandedPaths.remove(path);
+                                            } else {
+                                              _expandedPaths.add(path);
+                                            }
+                                          }),
+                                          icon: Icon(
                                             _expandedPaths.contains(_path(node))
-                                                ? '${node.label} zuklappen'
-                                                : '${node.label} aufklappen',
-                                        onPressed: () => setState(() {
-                                          final path = _path(node);
-                                          if (_expandedPaths.contains(path)) {
-                                            _expandedPaths.remove(path);
-                                          } else {
-                                            _expandedPaths.add(path);
-                                          }
-                                        }),
-                                        icon: Icon(
-                                          _expandedPaths.contains(_path(node))
-                                              ? Icons.expand_less
-                                              : Icons.expand_more,
-                                          size: 18,
+                                                ? Icons.expand_less
+                                                : Icons.expand_more,
+                                            size: 18,
+                                          ),
+                                        ),
+                                      if (node.children.isEmpty)
+                                        const SizedBox(width: 40),
+                                      Flexible(
+                                        child: Text(
+                                          '${node.label} · ${metric.label}',
+                                          style: TextStyle(
+                                            color: metric.color,
+                                            fontWeight: node.children.isEmpty
+                                                ? FontWeight.normal
+                                                : FontWeight.bold,
+                                          ),
                                         ),
                                       ),
-                                    if (node.children.isEmpty)
-                                      const SizedBox(width: 40),
-                                    Flexible(
-                                      child: Text(
-                                        '${node.label} · ${metric.label}',
-                                        style: TextStyle(
-                                          color: metric.color,
-                                          fontWeight: node.children.isEmpty
-                                              ? FontWeight.normal
-                                              : FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                          if (widget.totalsOnly)
-                            DataCell(Text(
-                              '${widget.kind == 'point' ? node.pointsCount : node.errorsCount}',
-                              style: TextStyle(
-                                fontWeight: node.children.isEmpty
-                                    ? FontWeight.normal
-                                    : FontWeight.bold,
-                              ),
-                            ))
-                          else ...[
-                            for (final player in widget.players)
-                              DataCell(Text(
-                                '${(metric.label == 'Punkte' ? node.pointsByPlayer : node.errorsByPlayer)[player.id] ?? 0}',
-                                style: TextStyle(
-                                  fontWeight: node.children.isEmpty
-                                      ? FontWeight.normal
-                                      : FontWeight.bold,
-                                ),
-                              )),
-                            if (_hasUnassigned)
-                              DataCell(Text(
-                                '${(metric.label == 'Punkte' ? node.pointsByPlayer : node.errorsByPlayer)[null] ?? 0}',
-                              )),
-                          ],
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      key:
+                          ValueKey('category-tree-value-table-${widget.title}'),
+                      columns: [
+                        if (widget.totalsOnly)
+                          const DataColumn(label: Text('Gesamt'), numeric: true)
+                        else ...[
+                          for (final player in widget.players)
+                            DataColumn(
+                              label: Text(player.id == -1
+                                  ? 'Unbekannt'
+                                  : player.id == -2
+                                      ? 'Mannschaft'
+                                      : '${player.name} · ${player.number}'),
+                            ),
+                          if (_hasUnassigned)
+                            const DataColumn(label: Text('Nicht zugeordnet')),
                         ],
-                      ),
-                ],
-              ),
+                      ],
+                      rows: [
+                        for (final node in rows)
+                          for (final metric in metrics)
+                            DataRow(
+                              cells: [
+                                if (widget.totalsOnly)
+                                  DataCell(Text(
+                                    '${widget.kind == 'point' ? node.pointsCount : node.errorsCount}',
+                                    style: TextStyle(
+                                      fontWeight: node.children.isEmpty
+                                          ? FontWeight.normal
+                                          : FontWeight.bold,
+                                    ),
+                                  ))
+                                else ...[
+                                  for (final player in widget.players)
+                                    DataCell(Text(
+                                      '${(metric.label == 'Punkte' ? node.pointsByPlayer : node.errorsByPlayer)[player.id] ?? 0}',
+                                      style: TextStyle(
+                                        fontWeight: node.children.isEmpty
+                                            ? FontWeight.normal
+                                            : FontWeight.bold,
+                                      ),
+                                    )),
+                                  if (_hasUnassigned)
+                                    DataCell(Text(
+                                      '${(metric.label == 'Punkte' ? node.pointsByPlayer : node.errorsByPlayer)[null] ?? 0}',
+                                    )),
+                                ],
+                              ],
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

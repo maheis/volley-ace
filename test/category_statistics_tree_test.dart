@@ -335,17 +335,16 @@ void main() {
     expect(find.text('Fehler gesamt'), findsWidgets);
     expect(find.text('Punkte und Fehler nach Art'), findsNothing);
 
-    final totalPointsTable = tester.widget<DataTable>(find.descendant(
-      of: totalPointsCard,
-      matching: find.byType(DataTable),
-    ));
-    expect(totalPointsTable.columns, hasLength(2));
+    final totalPointsTable = tester.widget<DataTable>(
+      find.byKey(const ValueKey('category-tree-value-table-Punkte gesamt')),
+    );
+    expect(totalPointsTable.columns, hasLength(1));
     expect(
       (totalPointsTable.columns.last.label as Text).data,
       'Gesamt',
     );
     expect(
-      (totalPointsTable.rows.first.cells.last.child as Text).data,
+      (totalPointsTable.rows.first.cells.single.child as Text).data,
       '3',
     );
     expect(
@@ -355,18 +354,22 @@ void main() {
         ),
         findsOneWidget);
     expect(
+        find.byKey(
+          const ValueKey('category-tree-category-table-Punkte gesamt'),
+        ),
+        findsOneWidget);
+    expect(
         find.descendant(
           of: totalPointsCard,
           matching: find.textContaining('Fehler'),
         ),
         findsNothing);
-    final totalErrorsTable = tester.widget<DataTable>(find.descendant(
-      of: totalErrorsCard,
-      matching: find.byType(DataTable),
-    ));
-    expect(totalErrorsTable.columns, hasLength(2));
+    final totalErrorsTable = tester.widget<DataTable>(
+      find.byKey(const ValueKey('category-tree-value-table-Fehler gesamt')),
+    );
+    expect(totalErrorsTable.columns, hasLength(1));
     expect((totalErrorsTable.columns.last.label as Text).data, 'Gesamt');
-    expect((totalErrorsTable.rows.first.cells.last.child as Text).data, '2');
+    expect((totalErrorsTable.rows.first.cells.single.child as Text).data, '2');
 
     final playerPointsCard = find.byKey(
       const ValueKey('category-tree-stats-point-Punkte pro Spieler'),
@@ -376,6 +379,11 @@ void main() {
       350,
       scrollable: find.byType(Scrollable).first,
     );
+    final playerValueTable = find.byKey(
+      const ValueKey('category-tree-value-table-Punkte pro Spieler'),
+    );
+    await tester.drag(playerValueTable, const Offset(-220, 0));
+    await tester.pump();
     expect(
         find.descendant(
           of: playerPointsCard,

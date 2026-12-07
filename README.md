@@ -304,7 +304,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] bei fehler "aufschlag" aufschlagsspieler markieren, aktuell wird er nur bei punkt markiert!
 - [x] seit dem gegnerfehler kategorisiert werden können, werden gegener fehler in der statistik korrekt erfasst, gegnerfehlerkurve soll alle gegnerfehler anzeigen
 - [x] in der statistik den punktewertungsbaum aufklappbar machen
-- [ ] bei horizontalem Scrollen in der Statistikansicht die punktewertungsbaum stehen lassen und nur die spieler scrollen
+- [x] bei horizontalem Scrollen in der Statistikansicht die punktewertungsbaum stehen lassen und nur die spieler scrollen
 
 ## Linux-Installation
 
