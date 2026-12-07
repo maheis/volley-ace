@@ -7873,6 +7873,29 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
 
   String _path(CategoryStatisticNode node) => '${node.depth}:${node.label}';
 
+  double _rowHeight(
+    BuildContext context,
+    CategoryStatisticNode node,
+    String metricLabel,
+  ) {
+    final style = Theme.of(context).textTheme.bodyMedium!.merge(
+          TextStyle(
+            fontWeight:
+                node.children.isEmpty ? FontWeight.normal : FontWeight.bold,
+          ),
+        );
+    final painter = TextPainter(
+      text: TextSpan(text: '${node.label} · $metricLabel', style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(
+        maxWidth: (185 - (node.children.isEmpty ? 40 : 48))
+            .clamp(1.0, 185.0)
+            .toDouble(),
+      );
+    return painter.height < 48 ? 48 : painter.height;
+  }
+
   List<CategoryStatisticNode> get _rows {
     final rows = <CategoryStatisticNode>[];
     void addVisible(CategoryStatisticNode node) {
@@ -7926,6 +7949,14 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
       if (widget.kind == null || widget.kind == 'error')
         (label: 'Fehler', color: const Color(0xFFc62828)),
     ];
+    final tableRows = [
+      for (final node in rows)
+        for (final metric in metrics) (node: node, metric: metric),
+    ];
+    final rowHeights = [
+      for (final row in tableRows)
+        _rowHeight(context, row.node, row.metric.label),
+    ];
     if (_rows.isEmpty) {
       return const Card(
         child: Padding(
@@ -7955,63 +7986,74 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                   child: DataTable(
                     key: ValueKey(
                         'category-tree-category-table-${widget.title}'),
+                    dataRowMinHeight: 48,
+                    dataRowMaxHeight: double.infinity,
                     columns: const [
                       DataColumn(label: Text('Art / Wertung')),
                     ],
                     rows: [
-                      for (final node in rows)
-                        for (final metric in metrics)
-                          DataRow(
-                            cells: [
-                              DataCell(
-                                SizedBox(
-                                  width: 185,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (node.children.isNotEmpty)
-                                        IconButton(
-                                          key: ValueKey(
-                                            'toggle-category-${widget.title}-${node.label}-${metric.label}',
-                                          ),
-                                          tooltip: _expandedPaths
-                                                  .contains(_path(node))
-                                              ? '${node.label} zuklappen'
-                                              : '${node.label} aufklappen',
-                                          onPressed: () => setState(() {
-                                            final path = _path(node);
-                                            if (_expandedPaths.contains(path)) {
-                                              _expandedPaths.remove(path);
-                                            } else {
-                                              _expandedPaths.add(path);
-                                            }
-                                          }),
-                                          icon: Icon(
-                                            _expandedPaths.contains(_path(node))
-                                                ? Icons.expand_less
-                                                : Icons.expand_more,
-                                            size: 18,
-                                          ),
+                      for (var index = 0; index < tableRows.length; index++)
+                        DataRow(
+                          cells: [
+                            DataCell(
+                              SizedBox(
+                                width: 185,
+                                height: rowHeights[index],
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (tableRows[index]
+                                        .node
+                                        .children
+                                        .isNotEmpty)
+                                      IconButton(
+                                        key: ValueKey(
+                                          'toggle-category-${widget.title}-${tableRows[index].node.label}-${tableRows[index].metric.label}',
                                         ),
-                                      if (node.children.isEmpty)
-                                        const SizedBox(width: 40),
-                                      Flexible(
-                                        child: Text(
-                                          '${node.label} · ${metric.label}',
-                                          style: TextStyle(
-                                            color: metric.color,
-                                            fontWeight: node.children.isEmpty
-                                                ? FontWeight.normal
-                                                : FontWeight.bold,
-                                          ),
+                                        tooltip: _expandedPaths.contains(
+                                                _path(tableRows[index].node))
+                                            ? '${tableRows[index].node.label} zuklappen'
+                                            : '${tableRows[index].node.label} aufklappen',
+                                        onPressed: () => setState(() {
+                                          final path =
+                                              _path(tableRows[index].node);
+                                          if (_expandedPaths.contains(path)) {
+                                            _expandedPaths.remove(path);
+                                          } else {
+                                            _expandedPaths.add(path);
+                                          }
+                                        }),
+                                        icon: Icon(
+                                          _expandedPaths.contains(
+                                                  _path(tableRows[index].node))
+                                              ? Icons.expand_less
+                                              : Icons.expand_more,
+                                          size: 18,
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    if (tableRows[index].node.children.isEmpty)
+                                      const SizedBox(width: 40),
+                                    Flexible(
+                                      child: Text(
+                                        '${tableRows[index].node.label} · ${tableRows[index].metric.label}',
+                                        softWrap: true,
+                                        style: TextStyle(
+                                          color: tableRows[index].metric.color,
+                                          fontWeight: tableRows[index]
+                                                  .node
+                                                  .children
+                                                  .isEmpty
+                                              ? FontWeight.normal
+                                              : FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),
@@ -8021,6 +8063,8 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                     child: DataTable(
                       key:
                           ValueKey('category-tree-value-table-${widget.title}'),
+                      dataRowMinHeight: 48,
+                      dataRowMaxHeight: double.infinity,
                       columns: [
                         if (widget.totalsOnly)
                           const DataColumn(label: Text('Gesamt'), numeric: true)
@@ -8038,36 +8082,62 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                         ],
                       ],
                       rows: [
-                        for (final node in rows)
-                          for (final metric in metrics)
-                            DataRow(
-                              cells: [
-                                if (widget.totalsOnly)
-                                  DataCell(Text(
-                                    '${widget.kind == 'point' ? node.pointsCount : node.errorsCount}',
-                                    style: TextStyle(
-                                      fontWeight: node.children.isEmpty
-                                          ? FontWeight.normal
-                                          : FontWeight.bold,
-                                    ),
-                                  ))
-                                else ...[
-                                  for (final player in widget.players)
-                                    DataCell(Text(
-                                      '${(metric.label == 'Punkte' ? node.pointsByPlayer : node.errorsByPlayer)[player.id] ?? 0}',
-                                      style: TextStyle(
-                                        fontWeight: node.children.isEmpty
-                                            ? FontWeight.normal
-                                            : FontWeight.bold,
+                        for (var index = 0; index < tableRows.length; index++)
+                          DataRow(
+                            cells: [
+                              if (widget.totalsOnly)
+                                DataCell(
+                                  SizedBox(
+                                    height: rowHeights[index],
+                                    child: Center(
+                                      child: Text(
+                                        '${widget.kind == 'point' ? tableRows[index].node.pointsCount : tableRows[index].node.errorsCount}',
+                                        style: TextStyle(
+                                          fontWeight: tableRows[index]
+                                                  .node
+                                                  .children
+                                                  .isEmpty
+                                              ? FontWeight.normal
+                                              : FontWeight.bold,
+                                        ),
                                       ),
-                                    )),
-                                  if (_hasUnassigned)
-                                    DataCell(Text(
-                                      '${(metric.label == 'Punkte' ? node.pointsByPlayer : node.errorsByPlayer)[null] ?? 0}',
-                                    )),
-                                ],
+                                    ),
+                                  ),
+                                )
+                              else ...[
+                                for (final player in widget.players)
+                                  DataCell(
+                                    SizedBox(
+                                      height: rowHeights[index],
+                                      child: Center(
+                                        child: Text(
+                                          '${(tableRows[index].metric.label == 'Punkte' ? tableRows[index].node.pointsByPlayer : tableRows[index].node.errorsByPlayer)[player.id] ?? 0}',
+                                          style: TextStyle(
+                                            fontWeight: tableRows[index]
+                                                    .node
+                                                    .children
+                                                    .isEmpty
+                                                ? FontWeight.normal
+                                                : FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_hasUnassigned)
+                                  DataCell(
+                                    SizedBox(
+                                      height: rowHeights[index],
+                                      child: Center(
+                                        child: Text(
+                                          '${(tableRows[index].metric.label == 'Punkte' ? tableRows[index].node.pointsByPlayer : tableRows[index].node.errorsByPlayer)[null] ?? 0}',
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                               ],
-                            ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
@@ -8106,6 +8176,31 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
 
   String _expansionKey(String kind, CategoryStatisticNode node) =>
       '$kind:${_path(node)}';
+
+  TextStyle _rowStyle(CategoryStatisticNode node) => TextStyle(
+        fontSize: node.depth == 0 ? null : 12,
+        fontWeight: node.depth == 0 ? FontWeight.bold : FontWeight.normal,
+        fontStyle: node.depth >= 2 ? FontStyle.italic : FontStyle.normal,
+      );
+
+  double _rowHeight(
+      BuildContext context, ({CategoryStatisticNode node, String kind}) row) {
+    final style = Theme.of(context).textTheme.bodyMedium!.merge(
+          _rowStyle(row.node),
+        );
+    final label =
+        '${row.node.label} · ${row.kind == 'point' ? 'Punkte' : 'Fehler'}';
+    final textWidth =
+        (185 - row.node.depth * 4 - (row.node.children.isNotEmpty ? 48 : 40))
+            .clamp(1.0, 185.0)
+            .toDouble();
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: textWidth);
+    return painter.height < 48 ? 48 : painter.height;
+  }
 
   List<({CategoryStatisticNode node, String kind})> _rowsForTree(
     List<CategoryStatisticNode> tree,
@@ -8157,6 +8252,9 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
       ..._rowsForTree(widget.pointTree, 'point'),
       ..._rowsForTree(widget.errorTree, 'error'),
     ];
+    final rowHeights = [
+      for (final row in rows) _rowHeight(context, row),
+    ];
     if (rows.isEmpty) {
       return const Card(
         child: Padding(
@@ -8183,56 +8281,71 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
                   width: 205,
                   child: DataTable(
                     key: const ValueKey('category-tree-player-category-table'),
+                    dataRowMinHeight: 48,
+                    dataRowMaxHeight: double.infinity,
                     columns: const [
                       DataColumn(label: Text('Art / Wertung')),
                     ],
                     rows: [
-                      for (final row in rows)
+                      for (var index = 0; index < rows.length; index++)
                         DataRow(
                           cells: [
                             DataCell(
                               SizedBox(
                                 width: 185,
+                                height: rowHeights[index],
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (row.node.children.isNotEmpty)
+                                    SizedBox(
+                                      key: ValueKey(
+                                        'indent-player-category-${rows[index].kind}-${rows[index].node.depth}-${rows[index].node.label}',
+                                      ),
+                                      width: rows[index].node.depth * 4,
+                                    ),
+                                    if (rows[index].node.children.isNotEmpty)
                                       IconButton(
                                         key: ValueKey(
-                                          'toggle-player-category-${row.kind}-${row.node.depth}-${row.node.label}',
+                                          'toggle-player-category-${rows[index].kind}-${rows[index].node.depth}-${rows[index].node.label}',
                                         ),
                                         tooltip: _expandedPaths.contains(
-                                                _expansionKey(
-                                                    row.kind, row.node))
-                                            ? '${row.node.label} zuklappen'
-                                            : '${row.node.label} aufklappen',
+                                                _expansionKey(rows[index].kind,
+                                                    rows[index].node))
+                                            ? '${rows[index].node.label} zuklappen'
+                                            : '${rows[index].node.label} aufklappen',
                                         onPressed: () => setState(() {
-                                          final key =
-                                              _expansionKey(row.kind, row.node);
+                                          final key = _expansionKey(
+                                              rows[index].kind,
+                                              rows[index].node);
                                           if (!_expandedPaths.add(key)) {
                                             _expandedPaths.remove(key);
                                           }
                                         }),
                                         icon: Icon(
                                           _expandedPaths.contains(_expansionKey(
-                                                  row.kind, row.node))
+                                                  rows[index].kind,
+                                                  rows[index].node))
                                               ? Icons.expand_less
                                               : Icons.expand_more,
                                           size: 18,
                                         ),
                                       ),
-                                    if (row.node.children.isEmpty)
+                                    if (rows[index].node.children.isEmpty)
                                       const SizedBox(width: 40),
                                     Flexible(
-                                      child: Text(
-                                        '${row.node.label} · ${row.kind == 'point' ? 'Punkte' : 'Fehler'}',
-                                        style: TextStyle(
-                                          color: row.kind == 'point'
-                                              ? Colors.green
-                                              : const Color(0xFFc62828),
-                                          fontWeight: row.node.children.isEmpty
-                                              ? FontWeight.normal
-                                              : FontWeight.bold,
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
+                                        ),
+                                        child: Text(
+                                          '${rows[index].node.label} · ${rows[index].kind == 'point' ? 'Punkte' : 'Fehler'}',
+                                          softWrap: true,
+                                          style: _rowStyle(rows[index].node)
+                                              .copyWith(
+                                            color: rows[index].kind == 'point'
+                                                ? Colors.green
+                                                : const Color(0xFFc62828),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -8250,6 +8363,8 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
                     scrollDirection: Axis.horizontal,
                     child: DataTable(
                       key: const ValueKey('category-tree-player-value-table'),
+                      dataRowMinHeight: 48,
+                      dataRowMaxHeight: double.infinity,
                       columns: [
                         for (final player in widget.players)
                           DataColumn(
@@ -8263,22 +8378,33 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
                           const DataColumn(label: Text('Nicht zugeordnet')),
                       ],
                       rows: [
-                        for (final row in rows)
+                        for (var index = 0; index < rows.length; index++)
                           DataRow(
                             cells: [
                               for (final player in widget.players)
-                                DataCell(Text(
-                                  '${(row.kind == 'point' ? row.node.pointsByPlayer : row.node.errorsByPlayer)[player.id] ?? 0}',
-                                  style: TextStyle(
-                                    fontWeight: row.node.children.isEmpty
-                                        ? FontWeight.normal
-                                        : FontWeight.bold,
+                                DataCell(
+                                  SizedBox(
+                                    height: rowHeights[index],
+                                    child: Center(
+                                      child: Text(
+                                        '${(rows[index].kind == 'point' ? rows[index].node.pointsByPlayer : rows[index].node.errorsByPlayer)[player.id] ?? 0}',
+                                        style: _rowStyle(rows[index].node),
+                                      ),
+                                    ),
                                   ),
-                                )),
+                                ),
                               if (_hasUnassigned)
-                                DataCell(Text(
-                                  '${(row.kind == 'point' ? row.node.pointsByPlayer : row.node.errorsByPlayer)[null] ?? 0}',
-                                )),
+                                DataCell(
+                                  SizedBox(
+                                    height: rowHeights[index],
+                                    child: Center(
+                                      child: Text(
+                                        '${(rows[index].kind == 'point' ? rows[index].node.pointsByPlayer : rows[index].node.errorsByPlayer)[null] ?? 0}',
+                                        style: _rowStyle(rows[index].node),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                       ],

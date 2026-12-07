@@ -344,9 +344,17 @@ void main() {
       'Gesamt',
     );
     expect(
-      (totalPointsTable.rows.first.cells.single.child as Text).data,
+      (((totalPointsTable.rows.first.cells.single.child as SizedBox).child
+                  as Center)
+              .child as Text)
+          .data,
       '3',
     );
+    expect(totalPointsTable.dataRowMaxHeight, double.infinity);
+    final totalPointsCategoryTable = tester.widget<DataTable>(
+      find.byKey(const ValueKey('category-tree-category-table-Punkte gesamt')),
+    );
+    expect(totalPointsCategoryTable.dataRowMaxHeight, double.infinity);
     expect(
         find.descendant(
           of: totalPointsCard,
@@ -369,7 +377,13 @@ void main() {
     );
     expect(totalErrorsTable.columns, hasLength(1));
     expect((totalErrorsTable.columns.last.label as Text).data, 'Gesamt');
-    expect((totalErrorsTable.rows.first.cells.single.child as Text).data, '2');
+    expect(
+      (((totalErrorsTable.rows.first.cells.single.child as SizedBox).child
+                  as Center)
+              .child as Text)
+          .data,
+      '2',
+    );
 
     final playerStatsCard =
         find.byKey(const ValueKey('category-tree-player-stats'));
@@ -404,10 +418,27 @@ void main() {
           ?.color,
       Colors.green,
     );
+    expect(
+      tester
+          .widget<Text>(
+            find.descendant(
+              of: playerStatsCard,
+              matching: find.text('Gesamt · Punkte'),
+            ),
+          )
+          .style
+          ?.fontWeight,
+      FontWeight.bold,
+    );
     final playerValueTable = tester.widget<DataTable>(
       find.byKey(const ValueKey('category-tree-player-value-table')),
     );
     expect(playerValueTable.columns, hasLength(players.length + 1));
+    expect(playerValueTable.dataRowMaxHeight, double.infinity);
+    final playerCategoryTable = tester.widget<DataTable>(
+      find.byKey(const ValueKey('category-tree-player-category-table')),
+    );
+    expect(playerCategoryTable.dataRowMaxHeight, double.infinity);
     final pointsByPlayerToggle =
         find.byKey(const ValueKey('toggle-player-category-point-0-Gesamt'));
     final errorsByPlayerToggle =
@@ -424,6 +455,45 @@ void main() {
         matching: find.text('Aufschlag · Punkte'),
       ),
       findsOneWidget,
+    );
+    final servePointLabel = tester.widget<Text>(
+      find.descendant(
+        of: playerStatsCard,
+        matching: find.text('Aufschlag · Punkte'),
+      ),
+    );
+    expect(servePointLabel.style?.fontWeight, FontWeight.normal);
+    expect(servePointLabel.style?.fontSize, 12);
+    expect(
+      tester
+          .widget<SizedBox>(
+            find.byKey(
+              const ValueKey('indent-player-category-point-1-Aufschlag'),
+            ),
+          )
+          .width,
+      4,
+    );
+    final servePointToggle =
+        find.byKey(const ValueKey('toggle-player-category-point-1-Aufschlag'));
+    await tester.tap(servePointToggle);
+    await tester.pump();
+    final acePointLabel = tester.widget<Text>(
+      find.descendant(
+        of: playerStatsCard,
+        matching: find.text('Ass · Punkte'),
+      ),
+    );
+    expect(acePointLabel.style?.fontStyle, FontStyle.italic);
+    expect(
+      tester
+          .widget<SizedBox>(
+            find.byKey(
+              const ValueKey('indent-player-category-point-2-Ass'),
+            ),
+          )
+          .width,
+      8,
     );
     expect(
       find.descendant(
