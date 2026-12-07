@@ -7885,20 +7885,21 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
     void addVisible(CategoryStatisticNode node) {
       if (!node.hasData) return;
       rows.add(node);
-      if (node.depth == 0) {
-        for (final child in node.children) {
-          addVisible(child);
-        }
-        return;
-      }
       if (!_expandedPaths.contains(_path(node))) return;
       for (final child in node.children) {
         addVisible(child);
       }
     }
 
-    for (final node in widget.tree) {
-      addVisible(node);
+    for (final root in widget.tree) {
+      if (!root.hasData) continue;
+      rows.add(root);
+      for (final rootChild in root.children) {
+        if (!rootChild.hasData) continue;
+        if (_expandedPaths.contains(_path(root))) {
+          addVisible(rootChild);
+        }
+      }
     }
     return rows;
   }

@@ -385,12 +385,6 @@ void main() {
     expect(
         find.descendant(
           of: playerPointsCard,
-          matching: find.text('Aufschlag · Punkte'),
-        ),
-        findsOneWidget);
-    expect(
-        find.descendant(
-          of: playerPointsCard,
           matching: find.text('Ass · Punkte'),
         ),
         findsNothing);
@@ -407,6 +401,18 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pump();
+    final expandRoot = find.byKey(
+      const ValueKey('toggle-category-Punkte pro Spieler-Gesamt-Punkte'),
+    );
+    await tester.ensureVisible(expandRoot);
+    await tester.tap(expandRoot);
+    await tester.pump();
+    expect(
+        find.descendant(
+          of: playerPointsCard,
+          matching: find.text('Aufschlag · Punkte'),
+        ),
+        findsOneWidget);
     final collapseServe = find.byKey(
       const ValueKey('toggle-category-Punkte pro Spieler-Aufschlag-Punkte'),
     );
@@ -447,6 +453,12 @@ void main() {
           matching: find.text('Gesamt · Fehler'),
         ),
         findsOneWidget);
+    final expandErrorRoot = find.byKey(
+      const ValueKey('toggle-category-Fehler pro Spieler-Gesamt-Fehler'),
+    );
+    await tester.ensureVisible(expandErrorRoot);
+    await tester.tap(expandErrorRoot);
+    await tester.pump();
     expect(
         find.descendant(
           of: playerErrorsCard,
