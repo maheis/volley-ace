@@ -82,3 +82,56 @@ Dies sind Diskussionsentscheidungen, keine bereits implementierten Funktionen:
 - Eine Strategie für Schreibkonflikte wird später benötigt, falls mehrere Clients Daten bearbeiten dürfen. Auch für die erste Version müssen lokale Überschreibungen und unbeabsichtigtes Offenlegen fremder Daten ausgeschlossen werden.
 
 Offene fachliche Frage: Welche zugehörigen Daten sollen beim Veröffentlichen eines Teams enthalten sein, insbesondere gemeinsame Personen, Trainingspläne und Trainings mehrerer Teams?
+
+## Serverkonzept: erste Grundlage
+
+Dieser Abschnitt beschreibt Anforderungen und offene Entscheidungen, keine bereits implementierte Funktion. Er ist zunächst unabhängig davon, welche Fachdaten später synchronisiert werden.
+
+### Vorgaben
+
+- Der Server wird in Go geschrieben und kann als dauerhafter Dienst betrieben werden.
+- Er stellt eine REST-API über HTTP bereit. Der interne Listen-Port ist konfigurierbar; Standard ist `8443`.
+- Ein Installationsskript richtet den Server und seinen Dienst ein. Die Serverkonfiguration erfolgt über eine JSON-Datei.
+- Der Go-Dienst verwaltet selbst keine TLS-Zertifikate. HTTPS und Zertifikate gehören zum verpflichtenden Reverse Proxy.
+- Zielsystem für Installation und Dienstbetrieb ist zunächst ausschließlich Linux mit `systemd`.
+- Der Server darf aus dem Internet nur über den Reverse Proxy erreichbar sein; empfohlen wird zusätzlich eine Firewall.
+- In der ersten Version laufen Reverse Proxy und Go-Dienst auf demselben Host. Der Go-Dienst ist nur lokal erreichbar; der Reverse Proxy terminiert TLS und leitet Anfragen per HTTP an den Go-Dienst weiter. Remote-Proxies werden vorerst nicht unterstützt.
+- Jede Anfrage an die Server-API benötigt die Server-PIN. Anfragen ohne gültige PIN werden abgewiesen.
+- Die Server-PIN schützt ausschließlich den Zugang zum Server. Teambezogener Zugriff wird zusätzlich über Team-PINs geregelt.
+
+### PIN und Konfiguration
+
+- Der Administrator setzt die Server-PIN selbst in der JSON-Konfiguration.
+- Beim Start erkennt der Dienst Klartext und ein unterstütztes Hash-Format. Einen Klartextwert hasht er und ersetzt ihn in der Konfiguration; danach enthält sie nur noch den Hash.
+- Die Hash-Erkennung verwendet ein eindeutiges, versioniertes Format, damit Klartext nicht versehentlich als Hash gilt. Als Passwort-Hash wird Argon2id mit individueller zufälliger Salt und versionierten Parametern empfohlen.
+- Für eine PIN-Änderung trägt der Administrator die neue PIN als Klartext in die Konfiguration ein und startet den Dienst neu. Der Dienst ersetzt den Wert erneut durch einen Hash.
+- Clients müssen ihre Server-PIN manuell aktualisieren; der Administrator kommuniziert die neue PIN an sie.
+- Die globale Server-PIN hat mindestens acht Zeichen und enthält mindestens eine Zahl sowie Groß- und Kleinbuchstaben.
+- Für Teamzugriff gibt es zwei Geheimnisse: eine Lese-PIN mit acht Ziffern und eine separate Master-PIN für Schreibrechte mit mindestens zwölf Zeichen aus Buchstaben, Zahlen und Sonderzeichen.
+- Der Master erzeugt und verteilt die Team-PINs; Änderungen und Rücksetzungen erfolgen über den Master. Die Server-PIN ist keine Team-Rollen-Autorisierung.
+- Geht Master-Gerät oder Master-PIN verloren, gibt es keine Wiederherstellung. Das Team und sein Serverbestand sind dann verloren; diese Konsequenz muss beim Einrichten klar angezeigt werden.
+- Nach fünf fehlgeschlagenen PIN-Versuchen wird die Quell-IP für 30 Minuten blockiert. Ein erfolgreicher Versuch setzt den Fehlversuchszähler zurück. Eine Gerätekennung wird in der ersten Version nicht verwendet.
+
+### Servereinrichtung per QR-Code
+
+- Ein dauerhaft gültiger QR-Code soll die Verbindungsdaten für die Client-Einrichtung enthalten: öffentliche HTTPS-Adresse des Reverse Proxys, Server-PIN und gegebenenfalls den Fingerprint des Proxy-Zertifikats, falls der Client die Prüfung eines ungültigen Zertifikats ausdrücklich übergehen soll.
+- Der QR-Code enthält damit ein dauerhaft gültiges Zugangsmittel und ist wie ein Geheimnis zu behandeln: nur auf ausdrückliche Aktion anzeigen und weder protokollieren noch automatisch als Bild speichern. Bei einer Server-PIN-Änderung muss ein neuer QR-Code erstellt und verteilt werden. Team-PINs bleiben davon getrennt.
+
+### Ergänzungen für einen sicheren Betrieb
+
+- **Zertifikatsvertrauen:** Der Client prüft das Zertifikat des HTTPS-Reverse-Proxys. Standardmäßig muss dessen Zertifikatskette vollständig gültig sein und zum Servernamen passen. Ein Client-Schalter darf das Vertrauen in ein ungültiges oder selbstsigniertes Proxy-Zertifikat ausdrücklich erlauben. Das ist eine bewusste Sicherheitsabsenkung und sollte pro Server gelten.
+- **Zertifikatswechsel:** Bei einer bewusst unsicheren Verbindung merkt sich der Client den Fingerprint des Reverse-Proxy-Zertifikats. Ändert sich dieser, muss der Anwender den neuen Fingerprint bestätigen. Bei einer gültigen Zertifikatskette gelten die normalen Prüfregeln.
+- **PIN-Schutz:** Die PIN wird ausschließlich über HTTPS zum Reverse Proxy übertragen und nie in URLs, Logs oder Fehlermeldungen ausgegeben. Die JSON-Konfiguration enthält nach dem Einrichten nur den Hash und braucht restriktive Dateirechte. Ein geeigneter Passwort-Hash mit Salt schützt die serverseitige PIN-Prüfung.
+- **Rate-Limits:** Nach fünf fehlgeschlagenen Versuchen wird die Quell-IP für 30 Minuten blockiert; nach erfolgreicher Authentifizierung wird der Zähler zurückgesetzt. Hinter dem Reverse Proxy wird ausschließlich die vom vertrauenswürdigen lokalen Proxy übermittelte Client-IP ausgewertet. Timeouts und Größenbegrenzungen für Anfragen gehören ebenfalls zum Schutz des Dienstes.
+- **Berechtigungen:** Die Server-PIN ist nur die erste Zugangsschranke. Team-PINs und Lese-/Schreibrollen werden unabhängig davon geprüft.
+- **Reverse Proxy:** Der Proxy terminiert HTTPS und leitet per HTTP an den Go-Dienst auf demselben Host weiter. Der sichere Standard ist ein Listener auf `127.0.0.1:8443`. Die IP-Weitergabe erfolgt ausschließlich durch diesen vertrauenswürdigen Proxy; andere Topologien bleiben später zu prüfen.
+- **Dienst und Dateien:** Das Installationsskript soll Datenverzeichnis, Dienstbenutzer, Dateirechte und Updates klar definieren und sicher handhaben. Der `systemd`-Dienst sollte mit einem eigenen unprivilegierten Benutzer laufen. Bind-Adresse, Datenverzeichnis, PIN-Hash, Rate-Limits und vertrauenswürdige Proxy-Adressen sind mögliche JSON-Konfigurationseinstellungen.
+- **Installation und Updates:** Das Skript muss vorhandene Konfiguration und Daten erkennen und sie nur nach ausdrücklicher Bestätigung überschreiben. Vor jedem Update wird eine Sicherung erstellt; es bleibt nur die letzte Sicherung erhalten. Die bisherige Sicherung wird erst gelöscht, wenn eine neue erfolgreich erstellt wurde. Ein separates Wiederherstellungsskript spielt die letzte Sicherung zurück. TLS-Zertifikate und Schlüssel liegen beim Reverse Proxy und werden vom Go-Dienst-Installer nicht erzeugt, ersetzt oder gelöscht.
+- **Betrieb und Datenschutz:** Logs dürfen weder PINs noch Zugangsdaten oder Inhalte von Anfragen enthalten. Datensicherung, Wiederherstellung, Ablauf und Erneuerung des Reverse-Proxy-Zertifikats sowie ein Verfahren zur PIN-Änderung müssen dokumentiert werden. HTTPS schützt den Transport, verschlüsselt gespeicherte Daten aber nicht automatisch.
+- **API und Grenzen:** Eine versionierte API sowie eindeutige HTTP-Fehlerantworten erleichtern spätere Änderungen. Welche Endpunkte und Daten gespeichert werden, bleibt vorerst offen; auch Diagnose-Endpunkte müssen zur gewählten Authentifizierungsregel passen.
+
+### Noch zu entscheiden
+
+1. Welcher konkrete Proxy-Header liefert dem Go-Dienst die Client-IP, und wie wird sichergestellt, dass dieser Wert ausschließlich vom lokalen Reverse Proxy überschrieben wird?
+2. Welche Argon2id-Parameter werden für die PIN-Hashes verwendet? Sie sollten für die Serverhardware ausreichend teuer, aber gegen parallele PIN-Prüfungen begrenzt sein.
+3. Über welchen HTTPS-Header wird die Server-PIN übertragen? Empfehlung: `Authorization: Bearer`, niemals URL-Parameter; der Reverse Proxy muss den Header unverändert weiterleiten und aus seinen Logs ausschließen.
