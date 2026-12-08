@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:sembast/sembast.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../analytics/match_stats_page.dart';
 import '../backup/app_backup_service.dart';
@@ -62,7 +63,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WindowListener {
   static const MethodChannel _vaceChannel =
       MethodChannel('be.heister.volleyace/vace');
   late final TrainingRepository _trainingRepository =
@@ -72,10 +73,18 @@ class _HomePageState extends State<HomePage> {
   final List<_DisplayedTraining> _displayedTrainings = <_DisplayedTraining>[];
   final List<_DisplayedMatch> _displayedMatches = <_DisplayedMatch>[];
   Timer? _trainingRefreshTimer;
+  bool _isFullscreen = false;
+
+  bool get _supportsLinuxFullscreen =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
 
   @override
   void initState() {
     super.initState();
+    if (_supportsLinuxFullscreen) {
+      windowManager.addListener(this);
+      unawaited(_syncFullscreenState());
+    }
     _vaceChannel.setMethodCallHandler(_handleVaceMethodCall);
     _loadFeaturedContent();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -94,8 +103,40 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _trainingRefreshTimer?.cancel();
+    if (_supportsLinuxFullscreen) windowManager.removeListener(this);
     _vaceChannel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  Future<void> _syncFullscreenState() async {
+    try {
+      final isFullscreen = await windowManager.isFullScreen();
+      if (mounted && isFullscreen != _isFullscreen) {
+        setState(() => _isFullscreen = isFullscreen);
+      }
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final nextState = !_isFullscreen;
+    try {
+      await windowManager.setFullScreen(nextState);
+      if (mounted) setState(() => _isFullscreen = nextState);
+    } on MissingPluginException {
+      return;
+    }
+  }
+
+  @override
+  void onWindowEnterFullScreen() {
+    if (mounted && !_isFullscreen) setState(() => _isFullscreen = true);
+  }
+
+  @override
+  void onWindowLeaveFullScreen() {
+    if (mounted && _isFullscreen) setState(() => _isFullscreen = false);
   }
 
   Future<void> _takeInitialVaceFile() async {
@@ -257,6 +298,15 @@ class _HomePageState extends State<HomePage> {
         ),
         title: const Text('VolleyAce'),
         actions: [
+          if (_supportsLinuxFullscreen)
+            IconButton(
+              key: const ValueKey('toggle-linux-fullscreen'),
+              tooltip: _isFullscreen ? 'Vollbild verlassen' : 'Vollbild',
+              onPressed: _toggleFullscreen,
+              icon: Icon(
+                _isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
+              ),
+            ),
           IconButton(
             tooltip: 'Einstellungen',
             onPressed: widget.onOpenSettings,

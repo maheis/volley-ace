@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/analytics/match_stats_page.dart';
@@ -8,6 +9,17 @@ void main() {
   testWidgets('home shows every match until explicitly ended', (tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final windowCalls = <MethodCall>[];
+    const windowChannel = MethodChannel('window_manager');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(windowChannel, (call) async {
+      windowCalls.add(call);
+      if (call.method == 'isFullScreen') return false;
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(windowChannel, null));
     final database = await databaseFactoryMemory.openDatabase('home-matches');
     addTearDown(database.close);
     final now = DateTime.now();
@@ -83,6 +95,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
+    expect(find.byTooltip('Vollbild'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('toggle-linux-fullscreen')));
+    await tester.pumpAndSettle();
+    expect(
+      windowCalls.any((call) =>
+          call.method == 'setFullScreen' &&
+          (call.arguments as Map)['isFullScreen'] == true),
+      isTrue,
+    );
+    expect(find.byTooltip('Vollbild verlassen'), findsOneWidget);
+
     expect(find.text('Offene Punktewertung'), findsOneWidget);
     expect(find.text('Nächste Punktewertung'), findsOneWidget);
     expect(find.text('Laufende Punktewertung'), findsOneWidget);
@@ -92,5 +115,5 @@ void main() {
     expect(find.textContaining('Beendet'), findsNothing);
     expect(find.byTooltip('Von Startseite entfernen'), findsNothing);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

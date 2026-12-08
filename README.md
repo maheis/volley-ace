@@ -306,6 +306,10 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] in der statistik den punktewertungsbaum aufklappbar machen
 - [x] bei horizontalem Scrollen in der Statistikansicht die punktewertungsbaum stehen lassen und nur die spieler scrollen
 - [x] punkte und fehler in eine tabelle, damit man sie zusammen scrollen kann
+- [ ] gesamt teilen button raus nach hauptscreen
+- [ ] einfacher online restserver (konfigurierbarer port) zum Teilen. dieser soll einfach nur die json-files entgegennehmen. und einen code zum abholengenerieren (buchstaben/zahlenkonmmnation) beim teilen wir ein code generiert (qr)
+- [ ] in den einstellungen soll ein online server angegeben werden können zum teilen
+- [ ] 
 
 ## Linux-Installation
 

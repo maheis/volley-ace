@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'src/app.dart';
 import 'src/settings/settings_controller.dart';
@@ -10,6 +11,7 @@ import 'src/storage/app_database.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isLinux) await windowManager.ensureInitialized();
 
   final database = await openAppDatabase();
   final settingsController = SettingsController(SettingsRepository(database));
