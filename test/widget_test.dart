@@ -5181,7 +5181,7 @@ void main() {
     final database = await databaseFactoryMemory.openDatabase('teams.db');
     await tester.pumpWidget(MaterialApp(home: TeamsPage(database: database)));
     await _pumpUi(tester);
-    expect(find.byKey(const ValueKey('export-all-team-data')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-single-team')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('new-team-button')));
     await _pumpUi(tester);

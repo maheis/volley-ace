@@ -129,6 +129,12 @@ class _HomePageState extends State<HomePage> with WindowListener {
     }
   }
 
+  Future<void> _importFullBackup() async {
+    final imported =
+        await AppBackupService.importFullBackup(context, widget.database);
+    if (imported && mounted) await _loadFeaturedContent();
+  }
+
   @override
   void onWindowEnterFullScreen() {
     if (mounted && !_isFullscreen) setState(() => _isFullscreen = true);
@@ -298,6 +304,21 @@ class _HomePageState extends State<HomePage> with WindowListener {
         ),
         title: const Text('VolleyAce'),
         actions: [
+          IconButton(
+            key: const ValueKey('export-full-backup'),
+            tooltip: 'Komplettbackup exportieren',
+            onPressed: () => AppBackupService.shareFullBackup(
+              context,
+              widget.database,
+            ),
+            icon: const Icon(Icons.share_outlined),
+          ),
+          IconButton(
+            key: const ValueKey('import-full-backup'),
+            tooltip: 'Komplettbackup importieren',
+            onPressed: _importFullBackup,
+            icon: const Icon(Icons.upload_outlined),
+          ),
           if (_supportsLinuxFullscreen)
             IconButton(
               key: const ValueKey('toggle-linux-fullscreen'),

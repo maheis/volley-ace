@@ -3001,19 +3001,41 @@ class AppBackupService {
     BuildContext context,
     Database database,
   ) async {
-    final data = await _pickJsonMap('Team- oder Komplettbackup importieren');
+    final data = await _pickJsonMap('Einzelnes Team importieren');
     if (data == null) return false;
 
-    if (data['teams'] is List && data['matchStats'] is Map) {
-      return _importFullBackupData(context, database, data);
-    }
-
     final type = data['type'];
-    if (type != 'team' && data['team'] == null) {
+    final rawTeam = data['team'];
+    if (rawTeam is! Map) {
       throw const FormatException('Das Team-Backup hat ein ungültiges Format.');
     }
-    final teamData = type == 'team' ? data['team'] : data['team'];
-    if (teamData is! Map) {
+
+    if (type == 'team-bundle') {
+      final teams = data['teams'];
+      if (teams is! List || teams.length != 1 || data['matchStats'] is! Map) {
+        throw const FormatException(
+          'Das Backup muss genau ein Team enthalten.',
+        );
+      }
+      return _importFullBackupData(
+        context,
+        database,
+        <String, dynamic>{
+          'formatVersion': _formatVersion,
+          'teams': <dynamic>[rawTeam],
+          'matchStats': data['matchStats'],
+          for (final key in [
+            'people',
+            'training',
+            'trainingPlans',
+            'trainingExercises',
+          ])
+            if (data[key] is Map) key: data[key],
+        },
+      );
+    }
+
+    if (type != 'team' && type != null) {
       throw const FormatException('Das Team-Backup hat ein ungültiges Format.');
     }
 
@@ -3022,7 +3044,7 @@ class AppBackupService {
       database,
       <String, dynamic>{
         'formatVersion': _formatVersion,
-        'teams': <dynamic>[teamData],
+        'teams': <dynamic>[rawTeam],
         'matchStats': <String, dynamic>{'matches': <dynamic>[]},
       },
     );

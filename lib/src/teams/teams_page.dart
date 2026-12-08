@@ -1153,16 +1153,8 @@ class _TeamsPageState extends State<TeamsPage> {
           title: const Text('Teams'),
           actions: [
             IconButton(
-              key: const ValueKey('export-all-team-data'),
-              tooltip: 'Komplettbackup exportieren',
-              icon: const Icon(Icons.share_outlined),
-              onPressed: () => AppBackupService.shareFullBackup(
-                context,
-                widget.database,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Import',
+              key: const ValueKey('import-single-team'),
+              tooltip: 'Einzelnes Team importieren',
               icon: const Icon(Icons.upload_outlined),
               onPressed: _importBackup,
             ),
