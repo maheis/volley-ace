@@ -307,8 +307,16 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] bei horizontalem Scrollen in der Statistikansicht die punktewertungsbaum stehen lassen und nur die spieler scrollen
 - [x] punkte und fehler in eine tabelle, damit man sie zusammen scrollen kann
 - [x] gesamt teilen button raus nach hauptscreen
-- [ ] einfacher online restserver (konfigurierbarer port) zum Teilen. dieser soll einfach nur die json-files entgegennehmen. und einen code zum abholengenerieren (buchstaben/zahlenkonmmnation) beim teilen wir ein code generiert (qr)
-- [ ] in den einstellungen soll ein online server angegeben werden können zum teilen
+- [ ] cloud-sync
+  - [ ] einfacher restserver (konfigurierbarer port) als cloud-sync-backend.
+  - [ ] client muss sich am restserver authentifizieren, das er ein client ist, damit nur berechtigte clients daten hochladen können.
+  - [ ] server soll einfach nur die vorhandenen export-json-files entgegennehmen können und "ablegen"
+  - [ ] clients sollen wie bisher lokal arbeiten und erst mit teilen der daten sollen diese an den server übertragen werden.
+  - [ ] basis für die synchronisierung ist das team!
+  - [ ] beim ersten teilen des teams, wird ein passwort festgelegt und eine UUID generiert, die zum Abrufen der Daten verwendet wird.
+  - [ ] beim Abrufen der Daten muss das Passwort und die UUID angegeben werden.
+  - [ ] wird zu diesem team neue daten hochgeladen, sollen die clients sich diese holen und ihre lokale kopie aktualisieren.
+  - [ ] clients sollen Konflikte erkennen und gegebenenfalls den Benutzer zur Auflösung auffordern.
 - [ ] 
 
 ## Linux-Installation
