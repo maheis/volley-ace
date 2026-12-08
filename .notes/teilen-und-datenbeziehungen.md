@@ -85,7 +85,7 @@ Offene fachliche Frage: Welche zugehörigen Daten sollen beim Veröffentlichen e
 
 ## Serverkonzept: erste Grundlage
 
-Dieser Abschnitt beschreibt Anforderungen und offene Entscheidungen, keine bereits implementierte Funktion. Er ist zunächst unabhängig davon, welche Fachdaten später synchronisiert werden.
+Die Cloud-Synchronisierung ist noch nicht implementiert. Vorhanden ist der erste Go-Serverkern mit PIN-geschütztem Status-Endpunkt, Argon2id-Konfiguration, IP-Sperre und Linux-`systemd`-Installationsgrundlage. Team- und Daten-Sync-Routen fehlen noch; Betriebsanleitung und Tests stehen unter [server/README.md](../server/README.md).
 
 ### Vorgaben
 

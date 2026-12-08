@@ -1,68 +1,109 @@
-name: CI - Build server - arm64
+name: CI - Build Sync Server arm64
 
 on:
+  push:
+    paths:
+      - "server/**"
+      - "LICENSE"
+      - "THIRD_PARTY_LICENSES.md"
+      - ".github/workflows/build-server*.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "LICENSE"
+      - "THIRD_PARTY_LICENSES.md"
+      - ".github/workflows/build-server*.yml"
   release:
     types: [published]
   workflow_dispatch: {}
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  server:
-    name: Build server arm64
+  test:
+    name: Test Go server
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      - name: Setup Go
+      - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
           cache: true
+          cache-dependency-path: server/go.sum
 
-      - name: Verify Go toolchain
-        run: |
-          which go
-          go version
+      - name: Test
+        working-directory: server
+        run: go test -race ./...
 
-      - name: Build server release
+      - name: Vet
+        working-directory: server
+        run: go vet ./...
+
+      - name: Check shell scripts
+        run: bash -n server/deploy/install.sh server/deploy/restore.sh
+
+  build:
+    name: Build Linux arm64
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache: true
+          cache-dependency-path: server/go.sum
+
+      - name: Build server
         working-directory: server
         env:
           CGO_ENABLED: "0"
           GOOS: linux
           GOARCH: arm64
-        run: |
-          go env -w GO111MODULE=on
-          go version
-          go build -v -o volleyace-server
+        run: go build -trimpath -ldflags="-s -w" -o volleyace-server ./cmd/volleyace-server
 
-      - name: Package server binary
+      - name: Package server
         run: |
-          mkdir -p release_dist
-          mkdir -p release_dist/volleyace-server
-          echo "Listing server build directories for diagnostics"
-          ls -la server || true
-          cp LICENSE release_dist/volleyace-server/LICENSE || true
-          cp THIRD_PARTY_LICENSES.md release_dist/volleyace-server/THIRD_PARTY_LICENSES.md || true
-          cp server/README.md release_dist/volleyace-server/README.md || true
-          cp server/volleyace-server release_dist/volleyace-server/volleyace-server || true
-          cp server/deploy/install.sh release_dist/volleyace-server/install.sh || true
-          cp server/deploy/uninstall.sh release_dist/volleyace-server/uninstall.sh || true
-          cp server/etc/config.json.example release_dist/volleyace-server/config.json.example || true
-          cp server/systemd/volleyace-server.service release_dist/volleyace-server/volleyace-server.service || true
-          chmod +x release_dist/volleyace-server/install.sh || true
-          chmod +x release_dist/volleyace-server/uninstall.sh || true
-          cd release_dist && zip -r volleyace-server-arm64.zip volleyace-server
+          stage="release_dist/volleyace-server"
+          mkdir -p "$stage"
+          install -m 0755 server/volleyace-server "$stage/volleyace-server"
+          install -m 0644 server/config.example.json "$stage/config.example.json"
+          install -m 0644 server/deploy/volleyace-server.service "$stage/volleyace-server.service"
+          install -m 0755 server/deploy/install.sh "$stage/install.sh"
+          install -m 0755 server/deploy/restore.sh "$stage/restore.sh"
+          install -m 0644 server/README.md "$stage/README.md"
+          install -m 0644 LICENSE "$stage/LICENSE"
+          install -m 0644 THIRD_PARTY_LICENSES.md "$stage/THIRD_PARTY_LICENSES.md"
+          tar -czf release_dist/volleyace-server-linux-arm64.tar.gz -C release_dist volleyace-server
 
-      - name: Upload server artifact
+      - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:
-          name: volleyace-server-arm64
-          path: release_dist/volleyace-server-arm64.zip
+          name: volleyace-server-linux-arm64
+          path: release_dist/volleyace-server-linux-arm64.tar.gz
+          if-no-files-found: error
 
-      - name: Upload server artifact to Release
-        if: ${{ github.event_name == 'release' }}
-        run: gh release upload "${{ github.event.release.tag_name }}" release_dist/volleyace-server-arm64.zip --clobber
+  publish:
+    name: Attach arm64 build to release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download arm64 artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: volleyace-server-linux-arm64
+          path: release_dist
+
+      - name: Upload arm64 build to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" release_dist/volleyace-server-linux-arm64.tar.gz --clobber

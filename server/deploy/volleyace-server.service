@@ -1,0 +1,26 @@
+[Unit]
+Description=VolleyAce Sync Server
+After=network.target
+
+[Service]
+Type=simple
+User=volleyace-server
+Group=volleyace-server
+ExecStart=/usr/local/bin/volleyace-server -config /etc/volleyace-server/config.json
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/etc/volleyace-server /var/lib/volleyace-server
+
+[Install]
+WantedBy=multi-user.target
