@@ -8,6 +8,8 @@ class AppSettings {
     required this.useLightTheme,
     required this.accentColorValue,
     required this.highlightColorValue,
+    this.serverUrl = '',
+    this.allowUntrustedServerCertificate = false,
   });
 
   static const List<String> availableFonts = <String>[
@@ -31,6 +33,8 @@ class AppSettings {
   final bool useLightTheme;
   final int accentColorValue;
   final int highlightColorValue;
+  final String serverUrl;
+  final bool allowUntrustedServerCertificate;
 
   AppSettings copyWith({
     String? fontFamily,
@@ -38,6 +42,8 @@ class AppSettings {
     bool? useLightTheme,
     int? accentColorValue,
     int? highlightColorValue,
+    String? serverUrl,
+    bool? allowUntrustedServerCertificate,
   }) {
     return AppSettings(
       fontFamily: fontFamily ?? this.fontFamily,
@@ -45,6 +51,9 @@ class AppSettings {
       useLightTheme: useLightTheme ?? this.useLightTheme,
       accentColorValue: accentColorValue ?? this.accentColorValue,
       highlightColorValue: highlightColorValue ?? this.highlightColorValue,
+      serverUrl: serverUrl ?? this.serverUrl,
+      allowUntrustedServerCertificate: allowUntrustedServerCertificate ??
+          this.allowUntrustedServerCertificate,
     );
   }
 }

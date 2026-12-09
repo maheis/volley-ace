@@ -23,6 +23,7 @@ Die App kann folgende Daten speichern, wenn du sie eingibst:
 - Trainingsdaten, Übungen, Trainingspläne und Notizen
 - Taktik- und Aufstellungsdaten
 - App-Einstellungen wie Schriftart, Designmodus, Farben und Textgröße
+- Optional: Serveradresse und Zertifikats-Vertrauensoption für einen manuellen Verbindungstest
 
 Die Eingaben können personenbezogene Daten enthalten. Du entscheidest selbst, welche Daten du in der App speicherst.
 
@@ -30,7 +31,9 @@ Die Eingaben können personenbezogene Daten enthalten. Du entscheidest selbst, w
 
 Die Daten werden lokal auf deinem Gerät gespeichert. Volley Ace verwendet dafür lokale Speicherung beziehungsweise eine lokale Datenbank.
 
-Die App übermittelt diese Daten derzeit nicht automatisch an einen Server. Es gibt keine Cloud-Synchronisierung.
+Die App übermittelt Spiel-, Team- und Trainingsdaten derzeit nicht automatisch an einen Server. Es gibt noch keine Cloud-Synchronisierung.
+
+Wenn du in den Einstellungen manuell einen Server-Verbindungstest startest, sendet die App die konfigurierte Server-PIN an die angegebene HTTPS-Adresse und fragt dort ausschließlich den Status-Endpunkt ab. Dabei werden keine Team-, Spiel- oder Trainingsdaten übertragen. Die Server-PIN und ein gegebenenfalls bestätigter Zertifikats-Fingerprint werden im sicheren Speicher des Betriebssystems abgelegt. Der Serverbetreiber kann die Verbindungs-IP sehen.
 
 ## 5. Zweck und Rechtsgrundlage
 
@@ -46,7 +49,7 @@ Wenn du Daten selbst exportierst, kopierst oder über eine andere App teilst, ge
 
 ## 7. Berechtigungen und technische Dienste
 
-Die App benötigt für ihre Kernfunktionen keine Benutzerkonten und keine Cloud-Dienste. Die Funktion, den Bildschirm während der Nutzung aktiv zu halten, verwendet eine technische Gerätefunktion und übermittelt dabei keine personenbezogenen Daten.
+Die App benötigt für ihre Kernfunktionen keine Benutzerkonten und keine Cloud-Dienste. Unter Linux setzt der sichere Speicher einen verfügbaren Secret Service/Keyring voraus; unter Windows wird der Windows Credential Manager und unter Android der Android Keystore genutzt. Die Funktion, den Bildschirm während der Nutzung aktiv zu halten, verwendet eine technische Gerätefunktion und übermittelt dabei keine personenbezogenen Daten.
 
 ## 8. Speicherdauer und Löschung
 

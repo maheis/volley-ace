@@ -4,7 +4,7 @@ publish_to: "none"
 version: 0.5.13+513
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
+  sdk: ">=3.3.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -22,6 +22,8 @@ dependencies:
   pdf: ^3.13.1
   speech_to_text: ^7.5.0
   window_manager: ^0.5.1
+  flutter_secure_storage: ^10.0.0
+  crypto: ^3.0.7
 
 dev_dependencies:
   flutter_test:

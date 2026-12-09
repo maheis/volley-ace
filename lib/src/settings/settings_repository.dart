@@ -21,6 +21,9 @@ class SettingsRepository {
     final storedUseLightTheme = data?['useLightTheme'];
     final storedAccentColor = data?['accentColorValue'];
     final storedHighlightColor = data?['highlightColorValue'];
+    final storedServerUrl = data?['serverUrl'];
+    final storedAllowUntrustedServerCertificate =
+        data?['allowUntrustedServerCertificate'];
     final fontMigrationApplied = data?[_fontMigrationKey] == true;
     final themeMigrationApplied = data?[_themeMigrationKey] == true;
 
@@ -58,6 +61,9 @@ class SettingsRepository {
         'useLightTheme': useLightTheme,
         'accentColorValue': accentColorValue,
         'highlightColorValue': highlightColorValue,
+        'serverUrl': storedServerUrl is String ? storedServerUrl : '',
+        'allowUntrustedServerCertificate':
+            storedAllowUntrustedServerCertificate == true,
         _themeMigrationKey: true,
       });
     }
@@ -68,6 +74,9 @@ class SettingsRepository {
       useLightTheme: useLightTheme,
       accentColorValue: accentColorValue,
       highlightColorValue: highlightColorValue,
+      serverUrl: storedServerUrl is String ? storedServerUrl : '',
+      allowUntrustedServerCertificate:
+          storedAllowUntrustedServerCertificate == true,
     );
   }
 
@@ -78,6 +87,9 @@ class SettingsRepository {
       'useLightTheme': settings.useLightTheme,
       'accentColorValue': settings.accentColorValue,
       'highlightColorValue': settings.highlightColorValue,
+      'serverUrl': settings.serverUrl,
+      'allowUntrustedServerCertificate':
+          settings.allowUntrustedServerCertificate,
       _fontMigrationKey: true,
       _themeMigrationKey: true,
     });

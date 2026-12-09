@@ -308,16 +308,6 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] punkte und fehler in eine tabelle, damit man sie zusammen scrollen kann
 - [x] gesamt teilen button raus nach hauptscreen
 - [ ] cloud-sync
-  - [ ] einfacher restserver (konfigurierbarer port) als cloud-sync-backend.
-  - [ ] client muss sich am restserver authentifizieren, das er ein client ist, damit nur berechtigte clients daten hochladen können.
-  - [ ] server soll einfach nur die vorhandenen export-json-files entgegennehmen können und "ablegen"
-  - [ ] clients sollen wie bisher lokal arbeiten und erst mit teilen der daten sollen diese an den server übertragen werden.
-  - [ ] basis für die synchronisierung ist das team!
-  - [ ] beim ersten teilen des teams, wird ein passwort festgelegt und eine UUID generiert, die zum Abrufen der Daten verwendet wird.
-  - [ ] beim Abrufen der Daten muss das Passwort und die UUID angegeben werden.
-  - [ ] wird zu diesem team neue daten hochgeladen, sollen die clients sich diese holen und ihre lokale kopie aktualisieren.
-  - [ ] clients sollen Konflikte erkennen und gegebenenfalls den Benutzer zur Auflösung auffordern.
-- [ ] 
 
 ## Linux-Installation
 
@@ -328,6 +318,8 @@ bash ./install-client.sh
 ```
 
 Der Installer benoetigt Bash und `rsync`, aber weder Root-Rechte noch ein Flutter-SDK. Er installiert das fertige Bundle nach `~/.local/share/volleyace` und bietet Startmenue- und Desktop-Verknuepfungen an. Der Desktop-Ordner wird ueber `xdg-user-dir` ermittelt, falls verfuegbar. Bei Updates wird nach Bestaetigung die bisherige Installation unter einem eindeutigen `.bak.*`-Namen gesichert. Nutzerdaten bleiben unveraendert.
+
+Unter Linux benoetigt die optionale Serververbindung einen laufenden Secret Service/Keyring (zum Beispiel GNOME Keyring oder KWallet), um die Server-PIN sicher zu speichern. Linux-Entwicklungsbuilds benoetigen zusätzlich `libsecret-1-dev`.
 
 Aus dem Quellcode zuerst das Linux-Bundle bauen und dann installieren:
 

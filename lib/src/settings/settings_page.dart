@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 
 import 'app_settings.dart';
 import '../theme/app_palette.dart';
+import 'server_connection_client.dart';
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.initial});
+  const SettingsPage({
+    super.key,
+    required this.initial,
+    this.serverConnectionClient,
+  });
 
   final AppSettings initial;
+  final ServerConnectionClient? serverConnectionClient;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -18,13 +24,30 @@ class _SettingsPageState extends State<SettingsPage> {
   late bool _useLightTheme;
   late int _accentColorValue;
   late int _highlightColorValue;
+  late bool _allowUntrustedServerCertificate;
+  late final TextEditingController _serverUrlController;
+  late final TextEditingController _serverPinController;
+  late final ServerConnectionClient _serverConnectionClient;
+  String _initialServerPin = '';
+  String? _serverCredentialError;
+  String? _serverConnectionMessage;
+  bool _serverPinLoaded = false;
+  bool _removeServerPin = false;
+  bool _testingServerConnection = false;
 
   bool get _hasChanges {
     return _fontFamily != widget.initial.fontFamily ||
         _textScaleFactor != widget.initial.textScaleFactor ||
         _useLightTheme != widget.initial.useLightTheme ||
         _accentColorValue != widget.initial.accentColorValue ||
-        _highlightColorValue != widget.initial.highlightColorValue;
+        _highlightColorValue != widget.initial.highlightColorValue ||
+        _serverUrlController.text.trim() != widget.initial.serverUrl ||
+        _allowUntrustedServerCertificate !=
+            widget.initial.allowUntrustedServerCertificate ||
+        (_serverPinLoaded &&
+            (_removeServerPin
+                ? _initialServerPin.isNotEmpty
+                : _serverPinController.text.trim() != _initialServerPin));
   }
 
   @override
@@ -35,6 +58,149 @@ class _SettingsPageState extends State<SettingsPage> {
     _useLightTheme = widget.initial.useLightTheme;
     _accentColorValue = widget.initial.accentColorValue;
     _highlightColorValue = widget.initial.highlightColorValue;
+    _allowUntrustedServerCertificate =
+        widget.initial.allowUntrustedServerCertificate;
+    _serverUrlController =
+        TextEditingController(text: widget.initial.serverUrl);
+    _serverPinController = TextEditingController();
+    _serverConnectionClient =
+        widget.serverConnectionClient ?? ServerConnectionClient();
+    _loadServerPin();
+  }
+
+  @override
+  void dispose() {
+    _serverUrlController.dispose();
+    _serverPinController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadServerPin() async {
+    try {
+      final pin = await _serverConnectionClient.readServerPin();
+      if (!mounted) return;
+      _initialServerPin = pin ?? '';
+      _serverPinController.text = _initialServerPin;
+      setState(() => _serverPinLoaded = true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _serverPinLoaded = true;
+        _serverCredentialError =
+            'PIN konnte nicht aus dem Gerätespeicher gelesen werden.';
+      });
+    }
+  }
+
+  Future<void> _saveSettings() async {
+    try {
+      if (_removeServerPin) {
+        await _serverConnectionClient.deleteServerPin();
+      } else if (_serverPinController.text.trim().isNotEmpty) {
+        await _serverConnectionClient.saveServerPin(
+          _serverPinController.text.trim(),
+        );
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        AppSettings(
+          fontFamily: _fontFamily,
+          textScaleFactor: _textScaleFactor,
+          useLightTheme: _useLightTheme,
+          accentColorValue: _accentColorValue,
+          highlightColorValue: _highlightColorValue,
+          serverUrl: _serverUrlController.text.trim(),
+          allowUntrustedServerCertificate: _allowUntrustedServerCertificate,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _serverCredentialError =
+            'Server-PIN konnte nicht sicher gespeichert werden.';
+      });
+    }
+  }
+
+  Future<bool> _confirmCertificateFingerprint(
+    ServerConnectionResult result,
+  ) async {
+    final fingerprint = result.fingerprint;
+    if (fingerprint == null) return false;
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Serverzertifikat bestätigen?'),
+            content: SelectableText(
+              'Server: ${_serverUrlController.text.trim()}\n\n${result.message}\n\nFingerprint:\n$fingerprint\n\nNur bestätigen, wenn dieser Fingerprint über einen vertrauenswürdigen Weg geprüft wurde.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Abbrechen'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Fingerprint vertrauen'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _testServerConnection() async {
+    if (_testingServerConnection) return;
+    setState(() {
+      _testingServerConnection = true;
+      _serverConnectionMessage = null;
+      _serverCredentialError = null;
+    });
+
+    try {
+      var pin = _serverPinController.text.trim();
+      if (pin.isEmpty) {
+        pin = (await _serverConnectionClient.readServerPin()) ?? '';
+      }
+      if (pin.isEmpty) {
+        setState(() => _serverConnectionMessage =
+            'Bitte zuerst eine Server-PIN eingeben.');
+        return;
+      }
+
+      final serverUrl = _serverUrlController.text.trim();
+      var result = await _serverConnectionClient.testConnection(
+        serverUrl: serverUrl,
+        pin: pin,
+        allowUntrustedCertificate: _allowUntrustedServerCertificate,
+      );
+      if (result.needsCertificateApproval) {
+        final approved = await _confirmCertificateFingerprint(result);
+        if (!approved || !mounted) return;
+        await _serverConnectionClient.trustFingerprint(
+          serverUrl,
+          result.fingerprint!,
+        );
+        result = await _serverConnectionClient.testConnection(
+          serverUrl: serverUrl,
+          pin: pin,
+          allowUntrustedCertificate: _allowUntrustedServerCertificate,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _serverConnectionMessage = result.isConnected && result.version != null
+            ? '${result.message} Serverversion ${result.version}.'
+            : result.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _serverConnectionMessage = 'Verbindungstest fehlgeschlagen.';
+      });
+    } finally {
+      if (mounted) setState(() => _testingServerConnection = false);
+    }
   }
 
   @override
@@ -57,17 +223,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: const Text('Einstellungen'),
             actions: [
               TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop(
-                    AppSettings(
-                      fontFamily: _fontFamily,
-                      textScaleFactor: _textScaleFactor,
-                      useLightTheme: _useLightTheme,
-                      accentColorValue: _accentColorValue,
-                      highlightColorValue: _highlightColorValue,
-                    ),
-                  );
-                },
+                onPressed: _saveSettings,
                 child: Text(
                   'Speichern',
                   style: TextStyle(
@@ -208,7 +364,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   }
                 },
               ),
-              const Divider(),
               const SizedBox(height: 12),
               Card(
                 margin: EdgeInsets.zero,
@@ -233,6 +388,86 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ),
+              const Divider(height: 32),
+              const Text(
+                'Serververbindung',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('server-url-input'),
+                controller: _serverUrlController,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'HTTPS-Adresse',
+                  hintText: 'https://server.example',
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) =>
+                    setState(() => _serverConnectionMessage = null),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const ValueKey('server-pin-input'),
+                controller: _serverPinController,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'Server-PIN',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: _serverPinController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Server-PIN entfernen',
+                          onPressed: () => setState(() {
+                            _serverPinController.clear();
+                            _removeServerPin = true;
+                          }),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                ),
+                onChanged: (_) => setState(() {
+                  _removeServerPin = false;
+                  _serverConnectionMessage = null;
+                }),
+              ),
+              if (_serverCredentialError != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _serverCredentialError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Unsicheren Zertifikaten vertrauen'),
+                subtitle: const Text(
+                  'Nur aktivieren, wenn der Fingerprint des Serverzertifikats separat geprüft wurde.',
+                ),
+                value: _allowUntrustedServerCertificate,
+                onChanged: (value) => setState(() {
+                  _allowUntrustedServerCertificate = value;
+                  _serverConnectionMessage = null;
+                }),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('test-server-connection'),
+                onPressed:
+                    _testingServerConnection ? null : _testServerConnection,
+                icon: _testingServerConnection
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.wifi_tethering),
+                label: const Text('Verbindung testen'),
+              ),
+              if (_serverConnectionMessage != null) ...[
+                const SizedBox(height: 6),
+                Text(_serverConnectionMessage!),
+              ],
             ],
           ),
         ),
