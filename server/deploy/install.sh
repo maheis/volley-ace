@@ -26,6 +26,14 @@ BACKUP_DIR="/var/backups/$SERVICE_NAME"
 BACKUP_FILE="$BACKUP_DIR/latest.tar.gz"
 INSTALL_BINARY="/usr/local/bin/$SERVICE_NAME"
 UNIT_FILE="/etc/systemd/system/$SERVICE_NAME.service"
+if [[ -f "$SERVER_DIR/deploy/$SERVICE_NAME.service" ]]; then
+  UNIT_SOURCE="$SERVER_DIR/deploy/$SERVICE_NAME.service"
+elif [[ -f "$SERVER_DIR/$SERVICE_NAME.service" ]]; then
+  UNIT_SOURCE="$SERVER_DIR/$SERVICE_NAME.service"
+else
+  echo "No $SERVICE_NAME.service unit file found in $SERVER_DIR or its deploy directory." >&2
+  exit 1
+fi
 
 build_dir=""
 source_binary=""
@@ -111,7 +119,7 @@ else
   chmod 0600 "$CONFIG_FILE"
 fi
 install -o root -g root -m 0644 \
-  "$SERVER_DIR/deploy/$SERVICE_NAME.service" "$UNIT_FILE"
+  "$UNIT_SOURCE" "$UNIT_FILE"
 
 systemctl daemon-reload
 systemctl enable "$SERVICE_NAME.service"
