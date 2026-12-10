@@ -5,18 +5,18 @@ if [[ ${EUID} -ne 0 ]]; then
   echo "Run this installer as root (for example: sudo $0)." >&2
   exit 1
 fi
-if ! command -v go >/dev/null 2>&1; then
-  echo "Go is required to build the server." >&2
-  exit 1
-fi
 if ! command -v systemctl >/dev/null 2>&1; then
   echo "systemd is required to install the server service." >&2
   exit 1
 fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-SERVER_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd -P)"
 SERVICE_NAME="volleyace-server"
+if [[ -f "$SCRIPT_DIR/go.mod" || -f "$SCRIPT_DIR/$SERVICE_NAME" ]]; then
+  SERVER_DIR="$SCRIPT_DIR"
+else
+  SERVER_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd -P)"
+fi
 SERVICE_USER="$SERVICE_NAME"
 SERVICE_GROUP="$SERVICE_NAME"
 CONFIG_DIR="/etc/$SERVICE_NAME"
@@ -27,16 +27,31 @@ BACKUP_FILE="$BACKUP_DIR/latest.tar.gz"
 INSTALL_BINARY="/usr/local/bin/$SERVICE_NAME"
 UNIT_FILE="/etc/systemd/system/$SERVICE_NAME.service"
 
-build_dir="$(mktemp -d)"
+build_dir=""
+source_binary=""
 backup_tmp=""
 cleanup() {
-  rm -rf -- "$build_dir"
+  if [[ -n "$build_dir" ]]; then rm -rf -- "$build_dir"; fi
   if [[ -n "$backup_tmp" ]]; then rm -f -- "$backup_tmp"; fi
 }
 trap cleanup EXIT
 
-echo "Building $SERVICE_NAME..."
-(cd "$SERVER_DIR" && go build -trimpath -o "$build_dir/$SERVICE_NAME" ./cmd/volleyace-server)
+if [[ -f "$SERVER_DIR/$SERVICE_NAME" && -x "$SERVER_DIR/$SERVICE_NAME" ]]; then
+  source_binary="$SERVER_DIR/$SERVICE_NAME"
+  echo "Using bundled server binary."
+elif [[ -f "$SERVER_DIR/go.mod" ]]; then
+  if ! command -v go >/dev/null 2>&1; then
+    echo "Go is required to build the server from source." >&2
+    exit 1
+  fi
+  build_dir="$(mktemp -d)"
+  echo "Building $SERVICE_NAME from source..."
+  (cd "$SERVER_DIR" && go build -trimpath -o "$build_dir/$SERVICE_NAME" ./cmd/volleyace-server)
+  source_binary="$build_dir/$SERVICE_NAME"
+else
+  echo "No bundled server binary or Go source module found in $SERVER_DIR." >&2
+  exit 1
+fi
 
 existing_install=0
 if [[ -e "$CONFIG_FILE" || -d "$STATE_DIR" || -e "$INSTALL_BINARY" || -e "$UNIT_FILE" ]]; then
@@ -86,7 +101,7 @@ if ! id "$SERVICE_USER" >/dev/null 2>&1; then
     --no-create-home --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
 
-install -o root -g root -m 0755 "$build_dir/$SERVICE_NAME" "$INSTALL_BINARY"
+install -o root -g root -m 0755 "$source_binary" "$INSTALL_BINARY"
 install -d -o "$SERVICE_USER" -g "$SERVICE_GROUP" -m 0750 "$CONFIG_DIR" "$STATE_DIR"
 if [[ ! -e "$CONFIG_FILE" ]]; then
   install -o "$SERVICE_USER" -g "$SERVICE_GROUP" -m 0600 \
