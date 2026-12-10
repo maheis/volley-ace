@@ -106,4 +106,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" release_dist/volleyace-server-linux-amd64.tar.gz --clobber
+        run: gh release upload "$RELEASE_TAG" release_dist/volleyace-server-linux-amd64.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
