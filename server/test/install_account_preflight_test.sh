@@ -3,6 +3,36 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source <(sed -n '/^check_running_ids() {$/,/^}$/p' "$script_dir/../deploy/install.sh")
+source <(sed -n '/^valid_server_pin() {$/,/^}$/p' "$script_dir/../deploy/install.sh")
+source <(sed -n '/^write_config_pin() {$/,/^}$/p' "$script_dir/../deploy/install.sh")
+
+valid_server_pin 'ValidServer123'
+if valid_server_pin 'short1A'; then
+  echo "Expected short server PIN to be rejected" >&2
+  exit 1
+fi
+if valid_server_pin 'validserver123'; then
+  echo "Expected PIN without uppercase characters to be rejected" >&2
+  exit 1
+fi
+if valid_server_pin 'ValidServerXYZ'; then
+  echo "Expected PIN without a digit to be rejected" >&2
+  exit 1
+fi
+if valid_server_pin 'ValidPin123!'; then
+  echo "Expected non-alphanumeric PIN to be rejected" >&2
+  exit 1
+fi
+
+temporary_dir="$(mktemp -d)"
+trap 'rm -rf -- "$temporary_dir"' EXIT
+printf '{\n  "listen_address": "127.0.0.1:8443",\n  "server_pin": ""\n}\n' > "$temporary_dir/config.json"
+server_pin='ValidServer123'
+write_config_pin "$temporary_dir/config.json" "$temporary_dir/config.updated.json"
+if ! grep -Fq '"server_pin": "ValidServer123"' "$temporary_dir/config.updated.json"; then
+  echo "Expected the PIN to be written to the config" >&2
+  exit 1
+fi
 
 ps() { printf '%s\n' "$process_snapshot_fixture"; }
 

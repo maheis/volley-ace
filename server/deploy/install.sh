@@ -26,6 +26,7 @@ BACKUP_DIR="/var/backups/$SERVICE_NAME"
 BACKUP_FILE="$BACKUP_DIR/latest.tar.gz"
 INSTALL_BINARY="/usr/local/bin/$SERVICE_NAME"
 UNIT_FILE="/etc/systemd/system/$SERVICE_NAME.service"
+server_pin=""
 
 check_running_ids() {
   local service_uid="$1" service_gid="$2" own_pid="$3"
@@ -45,6 +46,55 @@ check_running_ids() {
   done <<< "$process_snapshot"
 }
 
+valid_server_pin() {
+  local pin="$1"
+  [[ ${#pin} -ge 8 && "$pin" =~ ^[A-Za-z0-9]+$ && "$pin" =~ [A-Z] && "$pin" =~ [a-z] && "$pin" =~ [0-9] ]]
+}
+
+read_server_pin() {
+  local first_pin confirmation
+  while true; do
+    first_pin=""
+    confirmation=""
+    if ! read -r -s -p "Server-PIN (mindestens 8 Zeichen, Buchstaben und Zahl): " first_pin; then
+      printf '\n' >&2
+      echo "Could not read the server PIN; installation cancelled." >&2
+      return 1
+    fi
+    printf '\n'
+    if ! valid_server_pin "$first_pin"; then
+      echo "PIN must be at least 8 alphanumeric characters and contain uppercase, lowercase and a digit." >&2
+      continue
+    fi
+    if ! read -r -s -p "Server-PIN wiederholen: " confirmation; then
+      printf '\n' >&2
+      echo "Could not read the PIN confirmation; installation cancelled." >&2
+      return 1
+    fi
+    printf '\n'
+    if [[ "$first_pin" != "$confirmation" ]]; then
+      echo "PINs do not match; try again." >&2
+      continue
+    fi
+    server_pin="$first_pin"
+    return 0
+  done
+}
+
+write_config_pin() {
+  local input_file="$1" output_file="$2" line replaced=0
+  local line_regex='^([[:space:]]*"server_pin"[[:space:]]*:[[:space:]]*")[^"]*("[[:space:]]*,?[[:space:]]*)$'
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" =~ $line_regex ]]; then
+      printf '%s%s%s\n' "${BASH_REMATCH[1]}" "$server_pin" "${BASH_REMATCH[2]}"
+      replaced=1
+    else
+      printf '%s\n' "$line"
+    fi
+  done < "$input_file" > "$output_file"
+  [[ "$replaced" -eq 1 ]]
+}
+
 service_user_entry="$(getent passwd "$SERVICE_USER" || true)"
 service_group_entry="$(getent group "$SERVICE_GROUP" || true)"
 if [[ -n "$service_user_entry" && -n "$service_group_entry" ]]; then
@@ -57,15 +107,15 @@ if [[ -n "$service_user_entry" && -n "$service_group_entry" ]]; then
   service_pid="$(systemctl show "$SERVICE_NAME.service" --property=MainPID --value 2>/dev/null || true)"
   check_running_ids "$service_uid" "$service_gid" "$service_pid"
 elif [[ -z "$service_user_entry" && -z "$service_group_entry" ]]; then
-  service_uid="${VOLLEYACE_UID:-}"
-  service_gid="${VOLLEYACE_GID:-}"
+  service_uid="${VOLLEYACE_UID:-1903}"
+  service_gid="${VOLLEYACE_GID:-1903}"
   if [[ ! "$service_uid" =~ ^[1-9][0-9]{0,9}$ || ! "$service_gid" =~ ^[1-9][0-9]{0,9}$ ]] || (( service_uid > 4294967294 || service_gid > 4294967294 )); then
-    echo "Set VOLLEYACE_UID and VOLLEYACE_GID to audited, unused numeric IDs before installation." >&2
+    echo "VOLLEYACE_UID and VOLLEYACE_GID must be valid, nonzero numeric IDs." >&2
     echo "Check host accounts, running and stopped containers, and mounted file ownership first." >&2
     exit 1
   fi
   if getent passwd "$service_uid" >/dev/null || getent group "$service_gid" >/dev/null; then
-    echo "Requested UID or GID is already assigned to a host account or group." >&2
+    echo "Requested UID or GID is already assigned. Set VOLLEYACE_UID and VOLLEYACE_GID to audited, unused IDs." >&2
     exit 1
   fi
   check_running_ids "$service_uid" "$service_gid" ""
@@ -86,9 +136,11 @@ fi
 build_dir=""
 source_binary=""
 backup_tmp=""
+config_tmp=""
 cleanup() {
   if [[ -n "$build_dir" ]]; then rm -rf -- "$build_dir"; fi
   if [[ -n "$backup_tmp" ]]; then rm -f -- "$backup_tmp"; fi
+  if [[ -n "$config_tmp" ]]; then rm -f -- "$config_tmp"; fi
 }
 trap cleanup EXIT
 
@@ -117,6 +169,14 @@ if [[ -e "$CONFIG_FILE" || -d "$STATE_DIR" || -e "$INSTALL_BINARY" || -e "$UNIT_
     echo "Installation cancelled."
     exit 0
   fi
+fi
+
+if [[ -L "$CONFIG_DIR" || -L "$CONFIG_FILE" ]]; then
+  echo "Refusing to read configuration through symlink." >&2
+  exit 1
+fi
+if [[ ! -f "$CONFIG_FILE" ]] || ! grep -Eq '"server_pin"[[:space:]]*:[[:space:]]*"[^"]+"' "$CONFIG_FILE"; then
+  read_server_pin
 fi
 
 if [[ "$existing_install" -eq 1 ]]; then
@@ -165,6 +225,21 @@ if [[ ! -e "$CONFIG_FILE" ]]; then
 else
   chown "$SERVICE_USER:$SERVICE_GROUP" "$CONFIG_FILE"
   chmod 0600 "$CONFIG_FILE"
+fi
+if [[ -n "$server_pin" ]]; then
+  config_tmp="$(mktemp "$CONFIG_DIR/.config.XXXXXX")"
+  if ! write_config_pin "$CONFIG_FILE" "$config_tmp"; then
+    echo "Could not set server_pin in $CONFIG_FILE." >&2
+    exit 1
+  fi
+  if ! grep -Eq '"server_pin"[[:space:]]*:[[:space:]]*"[^\"]+"' "$config_tmp"; then
+    echo "Could not set server_pin in $CONFIG_FILE." >&2
+    exit 1
+  fi
+  chown "$SERVICE_USER:$SERVICE_GROUP" "$config_tmp"
+  chmod 0600 "$config_tmp"
+  mv -f -- "$config_tmp" "$CONFIG_FILE"
+  config_tmp=""
 fi
 install -o root -g root -m 0644 \
   "$UNIT_SOURCE" "$UNIT_FILE"

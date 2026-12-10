@@ -40,12 +40,12 @@ Lade genau das Archiv für die Zielarchitektur aus dem Release herunter. `uname 
 ```bash
 tar -xzf volleyace-server-linux-amd64.tar.gz
 cd volleyace-server
-sudo env VOLLEYACE_UID=UID VOLLEYACE_GID=GID ./install.sh
+sudo ./install.sh
 ```
 
 Für einen ARM64-Server im ersten Befehl stattdessen `volleyace-server-linux-arm64.tar.gz` verwenden. Das Release-Paket enthält das fertige Binary; Go wird dafür nicht benötigt. Der Installer braucht Root-Rechte und `systemd`.
 
-Vor einer Neuinstallation müssen UID und GID bewusst ausgewählt werden. Prüfe neben den Host-Konten und laufenden Prozessen auch gestoppte Container, deren Benutzer und die Besitzer ihrer eingebundenen Dateien. Der Installer prüft Host-Konten sowie effektive IDs laufender Prozesse, kann aber unbelegte oder gerade nicht laufende Container-IDs und Dateibesitz nicht zuverlässig ausschließen. Wähle keine IDs, die anderweitig verwendet werden. `UID` und `GID` in den Befehlen sind durch geprüfte numerische Werte zu ersetzen.
+Für neue Servicekonten verwendet der Installer standardmäßig UID und GID `1903`. Prüfe vorab, dass diese IDs nicht von gestoppten Containern oder Dateien in deren Mount-Verzeichnissen verwendet werden. Der Installer prüft Host-Konten und effektive IDs laufender Prozesse, kann aber gestoppte Container und Dateibesitz nicht zuverlässig ausschließen. Falls `1903` belegt ist, bricht er ab; nach Prüfung anderer IDs kannst du sie mit `VOLLEYACE_UID` und `VOLLEYACE_GID` setzen.
 
 Bei einem bereits vorhandenen `volleyace-server`-Konto verwendet der Installer dessen bestehende IDs nur, wenn er keinen anderen laufenden Prozess mit derselben effektiven UID oder GID findet. Andernfalls bricht er vor Installationsänderungen ab; das bestehende Konto und fremde Container dürfen nicht automatisch geändert werden. Dies ersetzt nicht die Prüfung gestoppter Container und ihrer Daten.
 
@@ -54,10 +54,12 @@ Bei einem bereits vorhandenen `volleyace-server`-Konto verwendet der Installer d
 Im Quellcode-Verzeichnis `server/` baut der Installer das Binary selbst. Dafür werden Go und `systemd` benötigt; der Aufruf läuft mit Root-Rechten:
 
 ```bash
-sudo env VOLLEYACE_UID=UID VOLLEYACE_GID=GID ./deploy/install.sh
+sudo ./deploy/install.sh
 ```
 
-Beim ersten Setup die PIN in `/etc/volleyace-server/config.json` setzen und anschließend den Dienst starten:
+Bei einer Neuinstallation fragt der Installer verdeckt nach der Server-PIN und ihrer Bestätigung. Sie muss mindestens acht alphanumerische Zeichen sowie Großbuchstaben, Kleinbuchstaben und eine Zahl enthalten. Beim ersten Start wird sie in der Konfigurationsdatei durch ihren Hash ersetzt; bei einem Update bleibt eine bereits gesetzte PIN erhalten.
+
+Falls die PIN nachträglich geändert werden muss, bearbeite `/etc/volleyace-server/config.json` und starte den Dienst neu:
 
 ```bash
 sudo systemctl start volleyace-server
