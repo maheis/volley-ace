@@ -44,8 +44,9 @@ jobs:
 
       - name: Check shell scripts
         run: |
-          bash -n server/deploy/install.sh server/deploy/restore.sh
+          bash -n server/deploy/install.sh server/deploy/restore.sh server/deploy/deinstall.sh
           bash server/test/install_account_preflight_test.sh
+          bash server/test/uninstall_account_preflight_test.sh
 
   build:
     name: Build Linux amd64
@@ -78,6 +79,7 @@ jobs:
           install -m 0644 server/deploy/volleyace-server.service "$stage/volleyace-server.service"
           install -m 0755 server/deploy/install.sh "$stage/install.sh"
           install -m 0755 server/deploy/restore.sh "$stage/restore.sh"
+          install -m 0755 server/deploy/deinstall.sh "$stage/deinstall.sh"
           install -m 0644 server/README.md "$stage/README.md"
           install -m 0644 LICENSE "$stage/LICENSE"
           install -m 0644 THIRD_PARTY_LICENSES.md "$stage/THIRD_PARTY_LICENSES.md"

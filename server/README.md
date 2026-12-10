@@ -63,6 +63,22 @@ Beim ersten Setup die PIN in `/etc/volleyace-server/config.json` setzen und ansc
 sudo systemctl start volleyace-server
 ```
 
+### Deinstallation
+
+Das Deinstallationsskript stoppt und deaktiviert den Dienst, erstellt bei vorhandenen Dateien zuerst ein nur für root lesbares Backup unter `/var/backups/volleyace-server/` und entfernt anschließend Unit und Binary. Konfiguration, Zustand sowie Servicekonto bleiben standardmäßig erhalten:
+
+```bash
+sudo ./deploy/deinstall.sh
+```
+
+Für eine vollständige Neuinstallation mit neu gewählter UID/GID müssen die Konfiguration, der Zustand und das alte Konto ausdrücklich entfernt werden. Das Skript sichert die Dateien vorher und verweigert das Entfernen des Kontos, solange ein laufender Prozess dessen UID oder GID verwendet:
+
+```bash
+sudo ./deploy/deinstall.sh --remove-data --remove-account
+```
+
+Im Release-Archiv liegt dasselbe Skript als `./deinstall.sh`. Die Backups unter `/var/backups/volleyace-server/` werden auch bei `--remove-data` nicht gelöscht. Bei Mailcow/Docker kann die Kontoentfernung daher ein Wartungsfenster erfordern; das Skript ändert keine Containerkonten oder fremden Dateibesitzer.
+
 Updates sichern vor dem Ersetzen die bisherige Konfiguration, Daten, Binary und Unit unter `/var/backups/volleyace-server/latest.tar.gz`. Die vorige Sicherung wird erst nach erfolgreicher Erstellung der neuen ersetzt. Wiederherstellung:
 
 ```bash
