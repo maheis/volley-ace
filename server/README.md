@@ -40,17 +40,21 @@ Lade genau das Archiv für die Zielarchitektur aus dem Release herunter. `uname 
 ```bash
 tar -xzf volleyace-server-linux-amd64.tar.gz
 cd volleyace-server
-sudo ./install.sh
+sudo env VOLLEYACE_UID=UID VOLLEYACE_GID=GID ./install.sh
 ```
 
 Für einen ARM64-Server im ersten Befehl stattdessen `volleyace-server-linux-arm64.tar.gz` verwenden. Das Release-Paket enthält das fertige Binary; Go wird dafür nicht benötigt. Der Installer braucht Root-Rechte und `systemd`.
+
+Vor einer Neuinstallation müssen UID und GID bewusst ausgewählt werden. Prüfe neben den Host-Konten und laufenden Prozessen auch gestoppte Container, deren Benutzer und die Besitzer ihrer eingebundenen Dateien. Der Installer prüft Host-Konten sowie effektive IDs laufender Prozesse, kann aber unbelegte oder gerade nicht laufende Container-IDs und Dateibesitz nicht zuverlässig ausschließen. Wähle keine IDs, die anderweitig verwendet werden. `UID` und `GID` in den Befehlen sind durch geprüfte numerische Werte zu ersetzen.
+
+Bei einem bereits vorhandenen `volleyace-server`-Konto verwendet der Installer dessen bestehende IDs nur, wenn er keinen anderen laufenden Prozess mit derselben effektiven UID oder GID findet. Andernfalls bricht er vor Installationsänderungen ab; das bestehende Konto und fremde Container dürfen nicht automatisch geändert werden. Dies ersetzt nicht die Prüfung gestoppter Container und ihrer Daten.
 
 ### Aus dem Quellcode
 
 Im Quellcode-Verzeichnis `server/` baut der Installer das Binary selbst. Dafür werden Go und `systemd` benötigt; der Aufruf läuft mit Root-Rechten:
 
 ```bash
-sudo ./deploy/install.sh
+sudo env VOLLEYACE_UID=UID VOLLEYACE_GID=GID ./deploy/install.sh
 ```
 
 Beim ersten Setup die PIN in `/etc/volleyace-server/config.json` setzen und anschließend den Dienst starten:

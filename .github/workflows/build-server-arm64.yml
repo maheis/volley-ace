@@ -43,7 +43,9 @@ jobs:
         run: go vet ./...
 
       - name: Check shell scripts
-        run: bash -n server/deploy/install.sh server/deploy/restore.sh
+        run: |
+          bash -n server/deploy/install.sh server/deploy/restore.sh
+          bash server/test/install_account_preflight_test.sh
 
   build:
     name: Build Linux arm64

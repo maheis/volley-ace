@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+source <(sed -n '/^check_running_ids() {$/,/^}$/p' "$script_dir/../deploy/install.sh")
+
+ps() { printf '%s\n' "$process_snapshot_fixture"; }
+
+process_snapshot_fixture=$' 5828 999 999\n 1234 1000 1000'
+if check_running_ids 999 989 0 2>/dev/null; then
+  echo "Expected existing container UID collision to be rejected" >&2
+  exit 1
+fi
+if check_running_ids 12345 999 0 2>/dev/null; then
+  echo "Expected existing container GID collision to be rejected" >&2
+  exit 1
+fi
+check_running_ids 12345 12346 0
+
+process_snapshot_fixture=$' 4567 12345 12346'
+check_running_ids 12345 12346 4567
+if check_running_ids 12345 12346 0 2>/dev/null; then
+  echo "Expected unrelated process using service account to be rejected" >&2
+  exit 1
+fi
+
+ps() { return 1; }
+if check_running_ids 12345 12346 0 2>/dev/null; then
+  echo "Expected process inspection failure to stop installation" >&2
+  exit 1
+fi
+
+echo "Installer account preflight tests passed."
