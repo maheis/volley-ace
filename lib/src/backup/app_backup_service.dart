@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
@@ -1537,7 +1537,7 @@ class AppBackupService {
         ? matchLabels.length.toDouble()
         : end;
     final middle = chartEnd / 2;
-    final labelAt = (double position) => _formatPdfDateTime(
+    String labelAt(double position) => _formatPdfDateTime(
           samples[position.round().clamp(0, samples.length - 1)].time,
         );
     final dateLabels = [labelAt(0), labelAt(middle), labelAt(end)];
