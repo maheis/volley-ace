@@ -62,6 +62,7 @@ class SettingsRepository {
         'accentColorValue': accentColorValue,
         'highlightColorValue': highlightColorValue,
         'serverUrl': storedServerUrl is String ? storedServerUrl : '',
+        'preview': data?['preview'] == true,
         'allowUntrustedServerCertificate':
             storedAllowUntrustedServerCertificate == true,
         _themeMigrationKey: true,
@@ -75,6 +76,7 @@ class SettingsRepository {
       accentColorValue: accentColorValue,
       highlightColorValue: highlightColorValue,
       serverUrl: storedServerUrl is String ? storedServerUrl : '',
+      preview: data?['preview'] == true,
       allowUntrustedServerCertificate:
           storedAllowUntrustedServerCertificate == true,
     );
@@ -88,6 +90,7 @@ class SettingsRepository {
       'accentColorValue': settings.accentColorValue,
       'highlightColorValue': settings.highlightColorValue,
       'serverUrl': settings.serverUrl,
+      'preview': settings.preview,
       'allowUntrustedServerCertificate':
           settings.allowUntrustedServerCertificate,
       _fontMigrationKey: true,

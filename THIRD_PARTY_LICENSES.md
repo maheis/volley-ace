@@ -30,3 +30,9 @@ This project includes third-party fonts. The project name, logos, icons, artwork
 ## Flutter and Dart Dependencies
 
 Flutter and Dart package dependencies are listed in `pubspec.yaml` and `pubspec.lock`. Their licenses are provided by their respective packages and upstream projects.
+
+The Linux updater directly uses these packages (their license texts are also included in Flutter's bundled license registry):
+
+- `archive`: MIT, https://pub.dev/packages/archive/license
+- `package_info_plus`: BSD-3-Clause, https://pub.dev/packages/package_info_plus/license
+- `pub_semver`: BSD-3-Clause, https://pub.dev/packages/pub_semver/license

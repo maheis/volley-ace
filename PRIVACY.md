@@ -1,6 +1,6 @@
 # Datenschutzerklärung für Volley Ace
 
-Stand: 25.09.2026
+Stand: 11.12.2026
 
 ## 1. Verantwortlicher
 
@@ -23,6 +23,7 @@ Die App kann folgende Daten speichern, wenn du sie eingibst:
 - Trainingsdaten, Übungen, Trainingspläne und Notizen
 - Taktik- und Aufstellungsdaten
 - App-Einstellungen wie Schriftart, Designmodus, Farben und Textgröße
+- Unter Linux: die Preview-Einstellung für den Update-Kanal
 - Optional: Serveradresse und Zertifikats-Vertrauensoption für einen manuellen Verbindungstest
 
 Die Eingaben können personenbezogene Daten enthalten. Du entscheidest selbst, welche Daten du in der App speicherst.
@@ -34,6 +35,8 @@ Die Daten werden lokal auf deinem Gerät gespeichert. Volley Ace verwendet dafü
 Die App übermittelt Spiel-, Team- und Trainingsdaten derzeit nicht automatisch an einen Server. Es gibt noch keine Cloud-Synchronisierung.
 
 Wenn du in den Einstellungen manuell einen Server-Verbindungstest startest, sendet die App die konfigurierte Server-PIN an die angegebene HTTPS-Adresse und fragt dort ausschließlich den Status-Endpunkt ab. Dabei werden keine Team-, Spiel- oder Trainingsdaten übertragen. Die Server-PIN und ein gegebenenfalls bestätigter Zertifikats-Fingerprint werden im sicheren Speicher des Betriebssystems abgelegt. Der Serverbetreiber kann die Verbindungs-IP sehen.
+
+Unter Linux x64 prüft die App bei jedem Start über die GitHub-API auf neue Releases. GitHub erhält dabei technische Verbindungsdaten wie deine IP-Adresse und die App-Version im User-Agent, aber keine Team-, Spiel-, Trainingsdaten oder Server-PIN. Die Release-Auswahl einschließlich des Preview-Filters erfolgt lokal. Erst nach deiner Zustimmung wird das Update von GitHub beziehungsweise dessen Download-Infrastruktur geladen. Es gelten ergänzend die Datenschutzbestimmungen von GitHub. Das sudo-Passwort wird ausschließlich über den Systemdialog an sudo übergeben und nicht von der App gelesen oder gespeichert.
 
 ## 5. Zweck und Rechtsgrundlage
 
@@ -57,7 +60,7 @@ Die Daten bleiben auf deinem Gerät gespeichert, bis du sie in der App löschst,
 
 ## 9. Datensicherheit
 
-Die Daten werden lokal gespeichert und nicht automatisch übertragen. Schütze dein Gerät mit einer Bildschirmsperre und sichere wichtige Spiel- oder Trainingsdaten bei Bedarf lokal.
+Team-, Spiel- und Trainingsdaten werden lokal gespeichert und nicht automatisch übertragen. Schütze dein Gerät mit einer Bildschirmsperre und sichere wichtige Spiel- oder Trainingsdaten bei Bedarf lokal. Update-Downloads werden anhand des von GitHub gelieferten SHA-256-Digests geprüft; dies ersetzt keine unabhängige Signatur des Herausgebers.
 
 ## 10. Deine Rechte
 

@@ -22,6 +22,7 @@ import 'training/training_exercises_page.dart';
 import 'training/training_menu_page.dart';
 import 'training/training_plans_page.dart';
 import 'theme/app_palette.dart';
+import 'updates/linux_update_gate.dart';
 
 class VolleyAceApp extends StatelessWidget {
   const VolleyAceApp({
@@ -29,11 +30,13 @@ class VolleyAceApp extends StatelessWidget {
     required this.settingsController,
     required this.database,
     this.initialVaceContent,
+    this.checkForUpdates = false,
   });
 
   final SettingsController settingsController;
   final Database database;
   final Uint8List? initialVaceContent;
+  final bool checkForUpdates;
 
   @override
   Widget build(BuildContext context) {
@@ -75,22 +78,26 @@ class VolleyAceApp extends StatelessWidget {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: Builder(
-            builder: (homeContext) => HomePage(
-              database: database,
-              initialVaceContent: initialVaceContent,
-              onOpenSettings: () => _openSettings(homeContext, settings),
-              onOpenArcade: () => _openArcade(homeContext),
-              onOpenScoreboard: () => _openScoreboard(homeContext),
-              onOpenMatchStats: () => _openMatchStats(homeContext),
-              onOpenTeams: () => _openTeams(homeContext),
-              onOpenPlayers: () => _openPlayers(homeContext),
-              onOpenTactics: () => _openTactics(homeContext),
-              onOpenTraining: () => _openTrainingMenu(homeContext),
-              onOpenTrainingSession: (session) =>
-                  _openTrainingSession(homeContext, session),
-              onOpenMatchSession: (match) =>
-                  _openMatchSession(homeContext, match.id),
+          home: LinuxUpdateGate(
+            enabled: checkForUpdates,
+            preview: settings.preview,
+            child: Builder(
+              builder: (homeContext) => HomePage(
+                database: database,
+                initialVaceContent: initialVaceContent,
+                onOpenSettings: () => _openSettings(homeContext, settings),
+                onOpenArcade: () => _openArcade(homeContext),
+                onOpenScoreboard: () => _openScoreboard(homeContext),
+                onOpenMatchStats: () => _openMatchStats(homeContext),
+                onOpenTeams: () => _openTeams(homeContext),
+                onOpenPlayers: () => _openPlayers(homeContext),
+                onOpenTactics: () => _openTactics(homeContext),
+                onOpenTraining: () => _openTrainingMenu(homeContext),
+                onOpenTrainingSession: (session) =>
+                    _openTrainingSession(homeContext, session),
+                onOpenMatchSession: (match) =>
+                    _openMatchSession(homeContext, match.id),
+              ),
             ),
           ),
         );

@@ -29,8 +29,19 @@ jobs:
             libnotify-dev libasound2-dev libpulse-dev
       - name: Flutter pub get
         run: flutter pub get
+      - name: Check Linux updater
+        run: |
+          bash -n assets/updates/install-update.sh
+          flutter test test/linux_update_test.dart test/server_connection_client_test.dart
       - name: Build Linux release
-        run: flutter build linux --release
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ -n "$RELEASE_TAG" ]]; then
+            flutter build linux --release --build-name="${RELEASE_TAG#v}"
+          else
+            flutter build linux --release
+          fi
       - name: Package Linux bundle
         run: |
           mkdir -p release_dist

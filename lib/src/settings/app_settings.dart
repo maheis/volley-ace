@@ -10,6 +10,7 @@ class AppSettings {
     required this.highlightColorValue,
     this.serverUrl = '',
     this.allowUntrustedServerCertificate = false,
+    this.preview = false,
   });
 
   static const List<String> availableFonts = <String>[
@@ -35,6 +36,7 @@ class AppSettings {
   final int highlightColorValue;
   final String serverUrl;
   final bool allowUntrustedServerCertificate;
+  final bool preview;
 
   AppSettings copyWith({
     String? fontFamily,
@@ -44,6 +46,7 @@ class AppSettings {
     int? highlightColorValue,
     String? serverUrl,
     bool? allowUntrustedServerCertificate,
+    bool? preview,
   }) {
     return AppSettings(
       fontFamily: fontFamily ?? this.fontFamily,
@@ -54,6 +57,7 @@ class AppSettings {
       serverUrl: serverUrl ?? this.serverUrl,
       allowUntrustedServerCertificate: allowUntrustedServerCertificate ??
           this.allowUntrustedServerCertificate,
+      preview: preview ?? this.preview,
     );
   }
 }

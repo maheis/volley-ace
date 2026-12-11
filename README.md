@@ -308,6 +308,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] punkte und fehler in eine tabelle, damit man sie zusammen scrollen kann
 - [x] gesamt teilen button raus nach hauptscreen
 - [ ] cloud-sync
+- [ ] automatisches update
 
 ## Linux-Installation
 
@@ -318,6 +319,14 @@ bash ./install-client.sh
 ```
 
 Der Installer benoetigt Bash und `rsync`, aber weder Root-Rechte noch ein Flutter-SDK. Er installiert das fertige Bundle nach `~/.local/share/volleyace` und bietet Startmenue- und Desktop-Verknuepfungen an. Der Desktop-Ordner wird ueber `xdg-user-dir` ermittelt, falls verfuegbar. Bei Updates wird nach Bestaetigung die bisherige Installation unter einem eindeutigen `.bak.*`-Namen gesichert. Nutzerdaten bleiben unveraendert.
+
+### Automatische Linux-Updates
+
+Beim Start auf Linux x64 fragt die App die Releases von `maheis/volley-ace` auf GitHub ab. Eine neuere Version mit passendem Linux-Paket und SHA-256-Digest wird zur Installation angeboten. Ohne Verbindung oder bei einem GitHub-Fehler startet die App normal weiter. Pre-Releases werden nur mit aktivierter Checkbox **Preview** in den Einstellungen angeboten; die Option ist standardmaessig ausgeschaltet und gilt bei der naechsten Startpruefung. Es gibt keine automatischen Downgrades.
+
+Nach Zustimmung wird das Paket heruntergeladen, anhand des von GitHub gelieferten SHA-256-Digests geprueft und ohne Ausfuehrung heruntergeladener Installationsskripte entpackt. Fuer die anschliessende systemweite Installation unter `/opt/volleyace` fragt `sudo` ueber `zenity` oder `kdialog` nach dem Passwort. Benoetigt werden `sudo`, Bash, GNU-Coreutils und entweder `zenity` oder `kdialog`; beispielsweise unter Ubuntu `sudo apt install zenity`. Die App liest oder speichert das sudo-Passwort nicht.
+
+Vorhandene systemweite Bundles bleiben als `/opt/volleyace.bak.*` erhalten. Startmenue- und vorhandene Desktop-Verknuepfungen werden auf die neue Installation umgestellt; eine bisherige benutzerlokale Installation bleibt als Rueckfall erhalten. Team-, Spiel- und Trainingsdaten werden nicht ersetzt. Nach erfolgreicher Installation bietet die App einen Neustart an. Alte App-Versionen ohne diesen Updater muessen einmal manuell auf ein Release mit Updater aktualisiert werden. Release-Tags muessen semantische Versionen sein, zum Beispiel `v0.7.0` oder `v0.8.0-beta.1`.
 
 Unter Linux benoetigt die optionale Serververbindung einen laufenden Secret Service/Keyring (zum Beispiel GNOME Keyring oder KWallet), um die Server-PIN sicher zu speichern. Linux-Entwicklungsbuilds benoetigen zusätzlich `libsecret-1-dev`.
 
