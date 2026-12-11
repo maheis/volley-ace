@@ -13,6 +13,30 @@ import '../sharing/team_sharing_repository.dart';
 import '../sharing/shared_team_page.dart';
 import 'players_page.dart';
 
+class GlobalPersonId {
+  const GlobalPersonId({required this.serverId, required this.value});
+
+  final String serverId;
+  final String value;
+
+  Map<String, dynamic> toJson() => {'serverId': serverId, 'value': value};
+
+  static GlobalPersonId? fromJson(Object? data) {
+    if (data == null) return null;
+    if (data is! Map ||
+        data['serverId'] is! String ||
+        (data['serverId'] as String).isEmpty ||
+        data['value'] is! String ||
+        !RegExp(r'^[A-Z]+$').hasMatch(data['value'] as String)) {
+      throw const FormatException('Ungültige globale Personenkennung.');
+    }
+    return GlobalPersonId(
+      serverId: data['serverId'] as String,
+      value: data['value'] as String,
+    );
+  }
+}
+
 class LocalPerson {
   const LocalPerson({
     required this.id,
@@ -22,6 +46,7 @@ class LocalPerson {
     this.birthDate,
     this.isPlayer = false,
     this.isCoach = false,
+    this.globalId,
   });
 
   final int id;
@@ -33,6 +58,7 @@ class LocalPerson {
   final DateTime? birthDate;
   final bool isPlayer;
   final bool isCoach;
+  final GlobalPersonId? globalId;
 
   LocalPerson copyWith({
     String? name,
@@ -42,6 +68,8 @@ class LocalPerson {
     bool clearBirthDate = false,
     bool? isPlayer,
     bool? isCoach,
+    GlobalPersonId? globalId,
+    bool clearGlobalId = false,
   }) =>
       LocalPerson(
         id: id,
@@ -51,6 +79,7 @@ class LocalPerson {
         birthDate: clearBirthDate ? null : birthDate ?? this.birthDate,
         isPlayer: isPlayer ?? this.isPlayer,
         isCoach: isCoach ?? this.isCoach,
+        globalId: clearGlobalId ? null : globalId ?? this.globalId,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -61,6 +90,7 @@ class LocalPerson {
         'birthDateMillis': birthDate?.millisecondsSinceEpoch,
         'isPlayer': isPlayer,
         'isCoach': isCoach,
+        if (globalId != null) 'globalId': globalId!.toJson(),
       };
 
   static LocalPerson fromJson(Map<String, dynamic> data) => LocalPerson(
@@ -78,6 +108,7 @@ class LocalPerson {
             : null,
         isPlayer: data['isPlayer'] == true,
         isCoach: data['isCoach'] == true,
+        globalId: GlobalPersonId.fromJson(data['globalId']),
       );
 }
 
@@ -240,7 +271,8 @@ class PeopleRepository {
                 displayName: person.displayName,
                 birthDate: person.birthDate,
                 isPlayer: person.isPlayer,
-                isCoach: person.isCoach)
+                isCoach: person.isCoach,
+                globalId: person.globalId)
             : person.copyWith(name: person.name.trim());
         final index = people.indexWhere((entry) => entry.id == saved.id);
         if (index == -1) {
