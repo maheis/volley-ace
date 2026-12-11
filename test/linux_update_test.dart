@@ -114,8 +114,7 @@ void main() {
       expect(find.text('VolleyAce-Test'), findsOneWidget);
     });
 
-    testWidgets('install failure or cancelled sudo shows an error',
-        (tester) async {
+    testWidgets('install failure shows an error', (tester) async {
       final service = _FakeUpdateService()..failInstall = true;
       await tester.pumpWidget(app(service));
       await tester.pumpAndSettle();
@@ -235,6 +234,112 @@ void main() {
     await repository.save(defaults.copyWith(preview: false));
     expect((await repository.load()).preview, isFalse);
   });
+
+  group('user-local installation', () {
+    late Directory temporary;
+    late Directory home;
+    late Directory bundle;
+    late LinuxUpdateService service;
+
+    setUp(() async {
+      temporary =
+          await Directory.systemTemp.createTemp('volleyace-local-update-');
+      home = await Directory('${temporary.path}/home with spaces').create();
+      bundle = await Directory('${temporary.path}/bundle with spaces').create();
+      await Directory('${bundle.path}/lib').create();
+      await Directory('${bundle.path}/data').create();
+      await File('${bundle.path}/volley_ace')
+          .writeAsString('#!/bin/sh\nexit 0\n');
+      service = LinuxUpdateService(environment: {'HOME': home.path});
+    });
+    tearDown(() => temporary.delete(recursive: true));
+
+    Future<ProcessResult> install(
+            {Map<String, String> environment = const {}}) =>
+        Process.run('/bin/bash', [
+          File('assets/updates/install-update.sh').absolute.path,
+          bundle.path,
+        ], environment: {
+          'HOME': home.path,
+          ...environment
+        });
+
+    test('install works in a user home without privilege tools', () async {
+      final result = await install();
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(service.installationPath, '${home.path}/.local/share/volleyace');
+      expect(await File('${service.installationPath}/volley_ace').exists(),
+          isTrue);
+      final executable =
+          await Process.run('${service.installationPath}/volley_ace', []);
+      expect(executable.exitCode, 0);
+    });
+
+    test('existing application is backed up without touching user data',
+        () async {
+      await Directory(service.installationPath).create(recursive: true);
+      await File('${service.installationPath}/old-version')
+          .writeAsString('old');
+      final userData =
+          File('${home.path}/.local/share/volleyace-data/database');
+      await userData.parent.create();
+      await userData.writeAsString('keep');
+      final result = await install();
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final backups = await Directory('${home.path}/.local/share')
+          .list()
+          .where((entry) => entry.path.contains('volleyace.bak.'))
+          .toList();
+      expect(backups, hasLength(1));
+      expect(await File('${backups.single.path}/old-version').readAsString(),
+          'old');
+      expect(await userData.readAsString(), 'keep');
+    });
+
+    test('incomplete package leaves the current installation unchanged',
+        () async {
+      await Directory(service.installationPath).create(recursive: true);
+      await File('${service.installationPath}/old-version')
+          .writeAsString('old');
+      await Directory('${bundle.path}/lib').delete();
+      final result = await install();
+      expect(result.exitCode, isNot(0));
+      expect(
+          await File('${service.installationPath}/old-version').readAsString(),
+          'old');
+    });
+
+    test('failed final replacement restores the previous installation',
+        () async {
+      await Directory(service.installationPath).create(recursive: true);
+      await File('${service.installationPath}/old-version')
+          .writeAsString('old');
+      final commands = await Directory('${temporary.path}/commands').create();
+      final fakeMove = File('${commands.path}/mv');
+      await fakeMove.writeAsString('#!/bin/bash\n'
+          'if [[ "\$2" == */.volleyace-update.* ]]; then exit 1; fi\n'
+          'exec /bin/mv "\$@"\n');
+      await Process.run('/bin/chmod', ['0755', fakeMove.path]);
+      final result = await install(environment: {
+        'PATH': '${commands.path}:${Platform.environment['PATH']}',
+      });
+      expect(result.exitCode, isNot(0));
+      expect(
+          await File('${service.installationPath}/old-version').readAsString(),
+          'old');
+    });
+
+    test('symlink installation is refused without modifying its target',
+        () async {
+      final original = await Directory('${temporary.path}/original').create();
+      await File('${original.path}/old-version').writeAsString('old');
+      await Directory(service.installationPath).parent.create(recursive: true);
+      await Link(service.installationPath).create(original.path);
+      final result = await install();
+      expect(result.exitCode, isNot(0));
+      expect(await File('${original.path}/old-version').readAsString(), 'old');
+    });
+  }, skip: !Platform.isLinux);
 
   group('archive extraction', () {
     late Directory temporary;

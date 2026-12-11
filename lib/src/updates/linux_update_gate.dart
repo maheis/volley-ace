@@ -51,8 +51,7 @@ class _LinuxUpdateGateState extends State<LinuxUpdateGate> {
         title: const Text('Update verfügbar'),
         content: Text(
           'VolleyAce ${release!.version}${release.preview ? ' (Preview)' : ''} ist verfügbar. '
-          'Jetzt herunterladen und installieren?\n\n'
-          'Für die Installation wird dein sudo-Passwort im Systemdialog abgefragt.',
+          'Jetzt herunterladen und installieren?',
         ),
         actions: [
           TextButton(
@@ -148,9 +147,9 @@ class _LinuxUpdateGateState extends State<LinuxUpdateGate> {
     );
     if (restart == true && mounted) {
       try {
-        await Process.start('/opt/volleyace/volley_ace', [],
-            workingDirectory: '/opt/volleyace',
-            mode: ProcessStartMode.detached);
+        final directory = _service.installationPath;
+        await Process.start('$directory/volley_ace', [],
+            workingDirectory: directory, mode: ProcessStartMode.detached);
         await windowManager.close();
       } catch (_) {
         if (mounted) {

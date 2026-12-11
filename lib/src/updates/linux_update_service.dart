@@ -35,6 +35,22 @@ class LinuxUpdateException implements Exception {
 }
 
 class LinuxUpdateService {
+  LinuxUpdateService({Map<String, String>? environment})
+      : _environment = environment ?? Platform.environment;
+
+  final Map<String, String> _environment;
+
+  String get installationPath {
+    final home = _environment['HOME'];
+    if (home == null ||
+        !home.startsWith('/') ||
+        home.contains('\n') ||
+        home.contains('\r')) {
+      throw const LinuxUpdateException('HOME ist nicht korrekt gesetzt.');
+    }
+    return '$home/.local/share/volleyace';
+  }
+
   static const repository = 'maheis/volley-ace';
   static const maxDownloadBytes = 512 * 1024 * 1024;
   static const maxExtractedBytes = 2 * 1024 * 1024 * 1024;
@@ -149,13 +165,7 @@ class LinuxUpdateService {
     if (!Platform.isLinux) {
       throw const LinuxUpdateException('Nur unter Linux verfügbar.');
     }
-    final zenity = await File('/usr/bin/zenity').exists();
-    final kdialog = await File('/usr/bin/kdialog').exists();
-    if (!await File('/usr/bin/sudo').exists() || (!zenity && !kdialog)) {
-      throw const LinuxUpdateException(
-        'Für die Installation werden sudo und zenity oder kdialog benötigt.',
-      );
-    }
+    final target = installationPath;
     final temporaryRoot = await getTemporaryDirectory();
     final working =
         await Directory(temporaryRoot.path).createTemp('volleyace-update-');
@@ -198,22 +208,16 @@ class LinuxUpdateService {
       await installer.writeAsString(
         await rootBundle.loadString('assets/updates/install-update.sh'),
       );
-      final askpass = File('${working.path}/askpass.sh');
-      await askpass.writeAsString(
-        '#!/bin/sh\nexec /usr/bin/${zenity ? 'zenity --password --title="VolleyAce-Update: sudo"' : 'kdialog --password "VolleyAce-Update: sudo-Passwort"'}\n',
-      );
-      await _run('/bin/chmod', ['0700', askpass.path]);
-      onProgress('Administratorbestätigung und Installation', null);
-      await _run('/usr/bin/sudo',
-          ['-k', '-A', '--', '/bin/bash', installer.path, bundle.path],
-          environment: {'SUDO_ASKPASS': askpass.path});
+      onProgress('Update wird installiert', null);
+      await _run('/bin/bash', [installer.path, bundle.path],
+          environment: _environment);
       onProgress('Starter wird aktualisiert', null);
       try {
         await _updateLaunchers();
       } catch (_) {
-        throw const LinuxUpdateException(
-          'Das Update wurde in /opt/volleyace installiert, aber der Starter konnte nicht '
-          'aktualisiert werden. Starte /opt/volleyace/volley_ace direkt.',
+        throw LinuxUpdateException(
+          'Das Update wurde installiert, aber der Starter konnte nicht '
+          'aktualisiert werden. Starte $target/volley_ace direkt.',
         );
       }
     } finally {
@@ -321,28 +325,27 @@ class LinuxUpdateService {
   }
 
   Future<void> _updateLaunchers() async {
-    final home = Platform.environment['HOME'];
-    if (home == null) {
-      throw const LinuxUpdateException('HOME ist nicht gesetzt.');
-    }
+    final target = installationPath;
+    final home = _environment['HOME']!;
     const launcher =
-        '#!/bin/sh\ncd /opt/volleyace\nexec /opt/volleyace/volley_ace "\$@"\n';
-    for (final location in ['.local/share/volleyace', '.local/opt/volleyace']) {
-      final directory = Directory('$home/$location');
-      if (await directory.exists()) {
-        final file = File('${directory.path}/launch-volleyace.sh');
-        await file.writeAsString(launcher);
-        await _run('/bin/chmod', ['0755', file.path]);
-      }
-    }
-    final dataHome = Platform.environment['XDG_DATA_HOME'];
+        '#!/bin/sh\ncd -- "\$(dirname -- "\$0")"\nexec ./volley_ace "\$@"\n';
+    final launcherFile = File('$target/launch-volleyace.sh');
+    await launcherFile.writeAsString(launcher);
+    await _run('/bin/chmod', ['0755', launcherFile.path]);
+    final dataHome = _environment['XDG_DATA_HOME'];
     final apps = Directory(
         '${dataHome != null && dataHome.startsWith('/') ? dataHome : '$home/.local/share'}/applications');
     await apps.create(recursive: true);
     final desktop = File('${apps.path}/com.example.volley_ace.desktop');
-    const content = '[Desktop Entry]\nType=Application\nName=Volley Ace\n'
-        'Exec=/opt/volleyace/volley_ace %U\nPath=/opt/volleyace\n'
-        'Icon=/opt/volleyace/data/flutter_assets/assets/icons/color_transparent_icon.png\n'
+    final escapedExecutable = '$target/volley_ace'
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', '\\"')
+        .replaceAll('`', '\\`')
+        .replaceAll('\$', '\\\$')
+        .replaceAll('%', '%%');
+    final content = '[Desktop Entry]\nType=Application\nName=Volley Ace\n'
+        'Exec="$escapedExecutable" %U\nPath=$target\n'
+        'Icon=$target/data/flutter_assets/assets/icons/color_transparent_icon.png\n'
         'Terminal=false\nCategories=Game;SportsGame;\nStartupWMClass=com.example.volley_ace\n'
         'MimeType=application/vnd.volleyace;\n';
     await desktop.writeAsString(content);
@@ -359,7 +362,9 @@ class LinuxUpdateService {
       final result = await Process.run('xdg-user-dir', ['DESKTOP']);
       final path = '${result.stdout}'.trim();
       if (result.exitCode == 0 && path.startsWith('/')) desktopDirectory = path;
-    } on ProcessException {}
+    } on ProcessException {
+      desktopDirectory = '$home/Desktop';
+    }
     for (final name in [
       'com.example.volley_ace',
       'volleyace',
