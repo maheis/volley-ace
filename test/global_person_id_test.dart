@@ -28,7 +28,8 @@ void main() {
     }
   });
 
-  test('server-scoped identity survives edits, storage and full export', () async {
+  test('server-scoped identity survives edits, storage and full export',
+      () async {
     final database = await databaseFactoryMemory.openDatabase('global-person');
     addTearDown(database.close);
     final repository = PeopleRepository(database);
