@@ -430,18 +430,6 @@ class _HomePageState extends State<HomePage> with WindowListener {
               onTap: widget.onOpenTeams,
             ),
           ),
-          if (widget.onOpenCloud != null) ...[
-            const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                key: const ValueKey('main-menu-cloud'),
-                leading: Icon(Icons.cloud_outlined, color: highlightColor),
-                title: const Text('Cloud'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: widget.onOpenCloud,
-              ),
-            ),
-          ],
           const SizedBox(height: 12),
           Card(
             child: ListTile(
