@@ -367,79 +367,93 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                   for (final entry in _entries)
                     Card(
                       margin: const EdgeInsets.only(bottom: 12),
-                      child: Column(children: [
-                        ListTile(
-                          leading: Icon(entry.owner
-                              ? Icons.cloud_upload_outlined
-                              : Icons.lock_outline),
-                          title: Text(entry.name),
-                          subtitle: Text(
-                              '${entry.owner ? 'Eigene Veröffentlichung' : 'Leseabonnement'} · '
-                              '${entry.revision == 0 ? 'Noch nicht veröffentlicht' : 'Revision ${entry.revision}'}\n${entry.origin}'),
-                          isThreeLine: true,
-                          onTap: _busy
-                              ? null
-                              : () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          SharedTeamPage(team: entry))),
-                          trailing: PopupMenuButton<String>(
-                            enabled: !_busy,
-                            tooltip: 'Team-Aktionen',
-                            onSelected: (action) => _menu(entry, action),
-                            itemBuilder: (_) => [
-                              if (entry.revision > 0)
-                                const PopupMenuItem(
-                                    value: 'refresh',
-                                    child: Text('Aktualisieren')),
-                              if (entry.owner && _teams.isNotEmpty)
-                                const PopupMenuItem(
-                                    value: 'publish',
-                                    child: Text('Veröffentlichen')),
-                              if (entry.revision > 0)
-                                const PopupMenuItem(
-                                    value: 'read',
-                                    child: Text('Lesezugang anzeigen')),
-                              if (entry.owner)
-                                const PopupMenuItem(
-                                    value: 'write',
-                                    child: Text('Schreibzugang sichern')),
-                              PopupMenuItem(
-                                  value: 'remove',
-                                  child: Text(entry.owner
-                                      ? 'Veröffentlichung beenden'
-                                      : 'Abonnement entfernen')),
+                      child: InkWell(
+                        onTap: _busy
+                            ? null
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        SharedTeamPage(team: entry))),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(children: [
+                                Expanded(
+                                    child: Text(entry.name,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium)),
+                                if (entry.revision > 0)
+                                  IconButton(
+                                    key: ValueKey(
+                                        'show-read-access-${entry.recordKey}'),
+                                    tooltip: 'Lesezugriff anzeigen',
+                                    onPressed:
+                                        _busy ? null : () => _access(entry),
+                                    icon: const Icon(Icons.qr_code),
+                                  ),
+                                if (entry.owner)
+                                  IconButton(
+                                    key: ValueKey(
+                                        'show-write-access-${entry.recordKey}'),
+                                    tooltip: 'Schreibzugriff anzeigen',
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _access(entry, write: true),
+                                    icon: const Icon(Icons.key_outlined),
+                                  ),
+                                PopupMenuButton<String>(
+                                  enabled: !_busy,
+                                  tooltip: 'Team-Aktionen',
+                                  onSelected: (action) => _menu(entry, action),
+                                  itemBuilder: (_) => [
+                                    if (entry.revision > 0)
+                                      const PopupMenuItem(
+                                          value: 'refresh',
+                                          child: Text('Aktualisieren')),
+                                    if (entry.owner && _teams.isNotEmpty)
+                                      const PopupMenuItem(
+                                          value: 'publish',
+                                          child: Text('Veröffentlichen')),
+                                    if (entry.revision > 0)
+                                      const PopupMenuItem(
+                                          value: 'read',
+                                          child: Text('Lesezugang anzeigen')),
+                                    if (entry.owner)
+                                      const PopupMenuItem(
+                                          value: 'write',
+                                          child: Text('Schreibzugang sichern')),
+                                    PopupMenuItem(
+                                        value: 'remove',
+                                        child: Text(entry.owner
+                                            ? 'Veröffentlichung beenden'
+                                            : 'Abonnement entfernen')),
+                                  ],
+                                ),
+                              ]),
+                              const SizedBox(height: 4),
+                              Row(children: [
+                                Icon(
+                                    entry.owner
+                                        ? Icons.cloud_upload_outlined
+                                        : Icons.lock_outline,
+                                    size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                    child: Text(
+                                        '${entry.owner ? 'Eigene Veröffentlichung' : 'Leseabonnement'} · '
+                                        '${entry.revision == 0 ? 'Noch nicht veröffentlicht' : 'Revision ${entry.revision}'}')),
+                              ]),
+                              const SizedBox(height: 4),
+                              Text(entry.origin),
                             ],
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Wrap(spacing: 8, runSpacing: 8, children: [
-                              if (entry.revision > 0)
-                                OutlinedButton.icon(
-                                  key: ValueKey(
-                                      'show-read-access-${entry.recordKey}'),
-                                  onPressed:
-                                      _busy ? null : () => _access(entry),
-                                  icon: const Icon(Icons.qr_code),
-                                  label: const Text('Lesezugriff anzeigen'),
-                                ),
-                              if (entry.owner)
-                                OutlinedButton.icon(
-                                  key: ValueKey(
-                                      'show-write-access-${entry.recordKey}'),
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _access(entry, write: true),
-                                  icon: const Icon(Icons.key_outlined),
-                                  label: const Text('Schreibzugriff anzeigen'),
-                                ),
-                            ]),
-                          ),
-                        ),
-                      ]),
+                      ),
                     ),
                 ],
               ),

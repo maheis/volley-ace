@@ -184,6 +184,20 @@ void main() {
         home: TeamSharingPage(database: database, repository: repository),
       ));
       await tester.pumpAndSettle();
+      final readAction =
+          find.byKey(ValueKey('show-read-access-${published.recordKey}'));
+      final writeAction =
+          find.byKey(ValueKey('show-write-access-${published.recordKey}'));
+      final menuAction = find.byTooltip('Team-Aktionen');
+      expect(tester.widget(readAction), isA<IconButton>());
+      expect(tester.widget(writeAction), isA<IconButton>());
+      expect(find.text('Lesezugriff anzeigen'), findsNothing);
+      expect(find.text('Schreibzugriff anzeigen'), findsNothing);
+      expect(tester.getRect(readAction).right,
+          lessThanOrEqualTo(tester.getRect(writeAction).left));
+      expect(tester.getRect(writeAction).right,
+          lessThanOrEqualTo(tester.getRect(menuAction).left));
+      expect(tester.getCenter(readAction).dy, tester.getCenter(menuAction).dy);
       await tester.tap(find.byTooltip('Team-Aktionen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lesezugang anzeigen'));
@@ -338,8 +352,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.methods, ['POST', 'GET']);
     expect(find.text('Lokales Team'), findsOneWidget);
-    expect(find.text('Lesezugriff anzeigen'), findsOneWidget);
-    expect(find.text('Schreibzugriff anzeigen'), findsNothing);
+    expect(find.byTooltip('Lesezugriff anzeigen'), findsOneWidget);
+    expect(find.byTooltip('Schreibzugriff anzeigen'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -405,18 +419,23 @@ void main() {
     final controller = SettingsController(SettingsRepository(database));
     await tester.runAsync(controller.load);
     addTearDown(controller.dispose);
-    await tester.pumpWidget(
-        VolleyAceApp(settingsController: controller, database: database));
-    await tester.pumpAndSettle();
-    final cloud = find.byKey(const ValueKey('main-menu-cloud'));
-    await tester.scrollUntilVisible(cloud, 240,
-        scrollable: find.byType(Scrollable).first);
-    await tester.tap(cloud);
-    await tester.pumpAndSettle();
-    expect(find.byType(TeamSharingPage), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final width in [320.0, 900.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      await tester.pumpWidget(
+          VolleyAceApp(settingsController: controller, database: database));
+      await tester.pumpAndSettle();
+      final cloud = find.byKey(const ValueKey('main-header-cloud'));
+      expect(cloud.hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Cloud'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(cloud);
+      await tester.pumpAndSettle();
+      expect(find.byType(TeamSharingPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    }
   });
 
   test('QR image decoder reads a rendered invitation locally', () async {
