@@ -30,6 +30,7 @@ const (
 type Config struct {
 	ListenAddress string `json:"listen_address"`
 	ServerPIN     string `json:"server_pin"`
+	DataDirectory string `json:"data_directory,omitempty"`
 }
 
 func LoadConfig(path string) (Config, error) {
@@ -62,6 +63,12 @@ func LoadConfig(path string) (Config, error) {
 
 	if config.ListenAddress == "" {
 		config.ListenAddress = defaultListenAddress
+	}
+	if config.DataDirectory == "" {
+		config.DataDirectory = "/var/lib/volleyace-server"
+	}
+	if !filepath.IsAbs(config.DataDirectory) {
+		return Config{}, errors.New("data_directory must be an absolute path")
 	}
 	if err := validateListenAddress(config.ListenAddress); err != nil {
 		return Config{}, err

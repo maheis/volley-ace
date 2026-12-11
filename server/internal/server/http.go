@@ -15,8 +15,23 @@ type statusResponse struct {
 }
 
 func NewHandler(encodedPIN string) http.Handler {
+	return newHandler(encodedPIN, nil)
+}
+
+func NewHandlerWithSharing(encodedPIN, directory string) (http.Handler, error) {
+	store, err := newPublicationStore(directory)
+	if err != nil {
+		return nil, err
+	}
+	return newHandler(encodedPIN, store), nil
+}
+
+func newHandler(encodedPIN string, store *publicationStore) http.Handler {
 	limiter := newIPLockout()
 	mux := http.NewServeMux()
+	if store != nil {
+		store.register(mux)
+	}
 	mux.HandleFunc("GET /api/v1/status", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusOK)

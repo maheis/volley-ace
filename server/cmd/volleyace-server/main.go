@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -21,10 +22,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("load config: %v", err)
 	}
+	handler, err := server.NewHandlerWithSharing(config.ServerPIN, filepath.Join(config.DataDirectory, "teams"))
+	if err != nil {
+		log.Fatalf("initialize team storage: %v", err)
+	}
 
 	httpServer := &http.Server{
 		Addr:              config.ListenAddress,
-		Handler:           server.NewHandler(config.ServerPIN),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

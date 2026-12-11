@@ -53,6 +53,15 @@ class SecureServerCredentialStore implements ServerCredentialStore {
 
 enum ServerConnectionState { connected, certificateApprovalRequired, failed }
 
+class ServerRequestException implements Exception {
+  const ServerRequestException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+
+  @override
+  String toString() => message;
+}
+
 class ServerConnectionResult {
   const ServerConnectionResult({
     required this.state,
@@ -246,6 +255,99 @@ class ServerConnectionClient {
   Future<void> trustFingerprint(String serverUrl, String fingerprint) async {
     final origin = originFor(serverUrl);
     await _credentialStore.writeTrustedFingerprint(origin, fingerprint);
+  }
+
+  Future<Map<String, dynamic>?> requestJson({
+    required String serverUrl,
+    required String method,
+    required String path,
+    required bool allowUntrustedCertificate,
+    Map<String, String> headers = const {},
+    Map<String, dynamic>? payload,
+  }) async {
+    final base = statusUriFor(serverUrl);
+    final pin = await readServerPin();
+    if (pin == null || pin.isEmpty) {
+      throw const ServerRequestException(
+          'Bitte zuerst die Serververbindung in den Einstellungen einrichten.');
+    }
+    final trusted =
+        await _credentialStore.readTrustedFingerprint(originFor(serverUrl));
+    final client = _createHttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    if (allowUntrustedCertificate) {
+      client.badCertificateCallback = (certificate, host, port) =>
+          host == base.host &&
+          port == base.port &&
+          trusted != null &&
+          _fingerprintsMatch(trusted, certificateFingerprint(certificate.der));
+    }
+    try {
+      final request = await client
+          .openUrl(method, base.replace(path: path))
+          .timeout(const Duration(seconds: 20));
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $pin');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      headers.forEach(request.headers.set);
+      if (payload != null) {
+        final bytes = utf8.encode(jsonEncode(payload));
+        if (bytes.length > 32 * 1024 * 1024) {
+          throw const ServerRequestException(
+              'Das Teampaket ist größer als 32 MiB.');
+        }
+        request.headers.contentType = ContentType.json;
+        request.contentLength = bytes.length;
+        request.add(bytes);
+      }
+      final response =
+          await request.close().timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ServerRequestException(
+            switch (response.statusCode) {
+              401 => 'Die Server-PIN wurde abgelehnt.',
+              403 =>
+                'Der Team-Zugang ist ungültig oder erlaubt diese Aktion nicht.',
+              404 =>
+                'Team nicht verfügbar. Veröffentlichung und Serverversion prüfen.',
+              409 =>
+                'Der Serverstand hat sich geändert. Bitte zuerst aktualisieren.',
+              413 =>
+                'Das Teampaket überschreitet die Größenbegrenzung des Servers.',
+              429 => 'Zu viele Zugangsversuche. Bitte später erneut versuchen.',
+              _ =>
+                'Serveranfrage fehlgeschlagen (HTTP ${response.statusCode}).',
+            },
+            statusCode: response.statusCode);
+      }
+      if (response.statusCode == 204) return null;
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(const Duration(seconds: 30))) {
+        if (builder.length + chunk.length > 34 * 1024 * 1024) {
+          throw const ServerRequestException('Die Serverantwort ist zu groß.');
+        }
+        builder.add(chunk);
+      }
+      final decoded = jsonDecode(utf8.decode(builder.takeBytes()));
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Expected an object');
+      }
+      return decoded;
+    } on HandshakeException {
+      throw const ServerRequestException(
+          'Zertifikat nicht vertrauenswürdig. Bitte den Verbindungstest in den Einstellungen durchführen.');
+    } on SocketException {
+      throw const ServerRequestException(
+          'Server nicht erreichbar. Der gespeicherte Teamstand bleibt verfügbar.');
+    } on TimeoutException {
+      throw const ServerRequestException(
+          'Zeitüberschreitung. Den Serverstand vor einem erneuten Veröffentlichen prüfen.');
+    } on FormatException {
+      throw const ServerRequestException(
+          'Der Server hat kein gültiges Teampaket geliefert.');
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static String certificateFingerprint(List<int> derBytes) {

@@ -310,6 +310,23 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [ ] cloud-sync
 - [ ] automatisches update
 
+## Teams in der Cloud teilen
+
+Stufe 1 unterstützt manuelle Teamveröffentlichungen durch einen Trainer und getrennte, schreibgeschützte Abonnements für weitere Trainer. Zuerst unter **Einstellungen → Cloud** Serveradresse und Server-PIN speichern und die Verbindung prüfen. Es werden sowohl eine aktuelle App als auch ein Server mit den Team-Endpunkten benötigt.
+
+Unter **Teams** öffnet das Wolkensymbol die Veröffentlichungen und Abonnements. Derselbe Bereich ist über die Cloud-Einstellungen und das Teamdetail erreichbar:
+
+1. **Team veröffentlichen:** Lokales Team auswählen und die Freigabe bestätigen. Übertragen werden Kader, zugeordnete Spiele einschließlich Verlauf und Statistiken, Trainings mit Teilnahme und Kommentaren sowie die zugehörigen Pläne, Übungen und eingebetteten Taktiken. Der Serverbetreiber kann die Inhalte lesen; es gibt keine Ende-zu-Ende-Verschlüsselung.
+2. **Lesezugang anzeigen:** Team-ID und achtstellige Lese-PIN vertraulich an die anderen Trainer weitergeben. Diese richten dieselbe Serververbindung ein und wählen **Team abonnieren**; alternativ können sie den kopierten Zugang über **Team-Zugang wiederherstellen** einlesen.
+3. **Aktualisieren:** Abonnenten laden den neuesten Stand ausdrücklich. Zwischengespeicherte Teamstände bleiben offline lesbar und werden nicht mit lokalen Teams oder Personen zusammengeführt.
+4. **Schreibzugang sichern:** Der veröffentlichende Trainer sichert den angezeigten Zugang separat und vertraulich. Ohne diesen Zugang oder den ursprünglichen Keyring ist kein Wiedererlangen der Schreibrechte vorgesehen. Die Server-PIN allein ersetzt ihn nicht. Beim Wiederherstellen wird noch kein lokales Team überschrieben; vor erneutem Veröffentlichen muss ein passendes lokales Team ausgewählt werden.
+
+Lese- und Schreibzugänge liegen im sicheren Gerätespeicher und nicht in der normalen App-Datenbank oder im Komplettbackup. Eine abgebrochene Erstveröffentlichung kann mit denselben lokal gesicherten Zugängen wiederholt werden. Veraltete Veröffentlichungen werden mit einem Konflikthinweis abgewiesen; dann zuerst den Serverstand aktualisieren.
+
+Globale Einstellungen, Startseiten-, Arcade- und unabhängige Taktiktafeldaten werden nicht veröffentlicht. Gemeinsame Trainings mehrerer Teams und nicht eindeutig zugeordnete Spiele werden in dieser ersten Umsetzung vor dem Upload abgewiesen, statt fremde Daten mitzuteilen. Die Leseansicht zeigt die enthaltenen Daten und einfache Spielauswertungen, nicht alle interaktiven Analysewerkzeuge der lokalen Spielverwaltung. Mehrere schreibende Trainer, Spielerrückmeldungen, automatische Synchronisierung und persönliche Spielerakten gehören zu späteren Stufen.
+
+**Veröffentlichung beenden** löscht den Serverstand, nicht die ursprünglichen lokalen Daten. **Abonnement entfernen** löscht nur den lokalen Cloud-Cache und die Zugänge. Bereits heruntergeladene oder exportierte Kopien auf anderen Geräten lassen sich nicht zurückrufen.
+
 ## Linux-Installation
 
 Das Linux-Release entpacken und im entpackten Verzeichnis ausfuehren:

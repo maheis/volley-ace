@@ -25,6 +25,7 @@ Die App kann folgende Daten speichern, wenn du sie eingibst:
 - App-Einstellungen wie Schriftart, Designmodus, Farben und Textgröße
 - Unter Linux: die Preview-Einstellung für den Update-Kanal
 - Optional: Serveradresse und Zertifikats-Vertrauensoption für einen manuellen Verbindungstest
+- Optional: veröffentlichte und abonnierte Teamstände sowie zugehörige Lese- und Schreibzugänge
 
 Die Eingaben können personenbezogene Daten enthalten. Du entscheidest selbst, welche Daten du in der App speicherst.
 
@@ -32,7 +33,9 @@ Die Eingaben können personenbezogene Daten enthalten. Du entscheidest selbst, w
 
 Die Daten werden lokal auf deinem Gerät gespeichert. Volley Ace verwendet dafür lokale Speicherung beziehungsweise eine lokale Datenbank.
 
-Die App übermittelt Spiel-, Team- und Trainingsdaten derzeit nicht automatisch an einen Server. Es gibt noch keine Cloud-Synchronisierung.
+Die App übermittelt Spiel-, Team- und Trainingsdaten nicht automatisch an einen Server. Auf ausdrückliche Aktion kann ein Trainer einen teambezogenen Stand auf dem selbst konfigurierten Server veröffentlichen. Er kann personenbezogene Daten wie Namen, Geburtsdaten, Profile, Trainingsteilnahme, Kommentare und Spielstatistiken enthalten. Der veröffentlichende Trainer muss die Berechtigung zur Weitergabe an die vorgesehenen Empfänger sicherstellen. Der Serverbetreiber kann die Inhalte lesen; eine Ende-zu-Ende-Verschlüsselung ist nicht implementiert.
+
+Andere Trainer mit Server- und Team-Lesezugang können diesen Stand manuell abonnieren und aktualisieren. Abonnierte Daten werden getrennt von lokal selbst verwalteten Daten gespeichert und bleiben offline lesbar. Teamzugänge werden im sicheren Speicher des Betriebssystems abgelegt und nicht in das normale Komplettbackup aufgenommen. Ein ausdrücklich angezeigter oder kopierter Zugang ist selbst ein Geheimnis. Auf dem Server werden Teamzugänge als Argon2id-Hashes und Teamstände im Datenverzeichnis gespeichert.
 
 Wenn du in den Einstellungen manuell einen Server-Verbindungstest startest, sendet die App die konfigurierte Server-PIN an die angegebene HTTPS-Adresse und fragt dort ausschließlich den Status-Endpunkt ab. Dabei werden keine Team-, Spiel- oder Trainingsdaten übertragen. Die Server-PIN und ein gegebenenfalls bestätigter Zertifikats-Fingerprint werden im sicheren Speicher des Betriebssystems abgelegt. Der Serverbetreiber kann die Verbindungs-IP sehen.
 
@@ -50,6 +53,8 @@ Volley Ace gibt gespeicherte Daten nicht automatisch an Dritte weiter. Es sind k
 
 Wenn du Daten selbst exportierst, kopierst oder über eine andere App teilst, gelten zusätzlich die Datenschutzbestimmungen des jeweiligen Zielortes oder Dienstes.
 
+Bei einer bestätigten Cloud-Veröffentlichung werden die ausgewählten teambezogenen Daten an den konfigurierten Server und über den Team-Lesezugang an die eingeladenen Trainer weitergegeben. Der Zugang wird in Stufe 1 gemeinsam genutzt; individuelle Empfängerkonten gibt es noch nicht.
+
 ## 7. Berechtigungen und technische Dienste
 
 Die App benötigt für ihre Kernfunktionen keine Benutzerkonten und keine Cloud-Dienste. Unter Linux setzt der sichere Speicher einen verfügbaren Secret Service/Keyring voraus; unter Windows wird der Windows Credential Manager und unter Android der Android Keystore genutzt. Die Funktion, den Bildschirm während der Nutzung aktiv zu halten, verwendet eine technische Gerätefunktion und übermittelt dabei keine personenbezogenen Daten.
@@ -57,6 +62,8 @@ Die App benötigt für ihre Kernfunktionen keine Benutzerkonten und keine Cloud-
 ## 8. Speicherdauer und Löschung
 
 Die Daten bleiben auf deinem Gerät gespeichert, bis du sie in der App löschst, App-Daten entfernst oder die App deinstallierst. Exportdateien musst du gegebenenfalls separat löschen.
+
+Das Beenden einer Veröffentlichung entfernt den aktuellen Teamstand vom Server; Serverbackups unterliegen der Aufbewahrung des Betreibers. Das Entfernen eines Abonnements löscht den lokalen Cloud-Cache und dessen Zugänge. Bereits heruntergeladene Daten auf anderen Geräten oder separat gesicherte Zugangskopien werden dadurch nicht aus der Ferne gelöscht.
 
 ## 9. Datensicherheit
 

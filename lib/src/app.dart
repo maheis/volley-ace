@@ -306,7 +306,7 @@ class VolleyAceApp extends StatelessWidget {
   Future<void> _openSettings(BuildContext context, AppSettings current) async {
     final result = await Navigator.of(context).push<AppSettings>(
       MaterialPageRoute<AppSettings>(
-        builder: (_) => SettingsPage(initial: current),
+        builder: (_) => SettingsPage(initial: current, database: database),
       ),
     );
 

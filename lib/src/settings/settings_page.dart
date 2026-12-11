@@ -1,20 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:sembast/sembast.dart';
 
 import 'app_settings.dart';
 import '../theme/app_palette.dart';
 import 'server_connection_client.dart';
+import '../sharing/team_sharing_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.initial,
     this.serverConnectionClient,
+    this.database,
   });
 
   final AppSettings initial;
   final ServerConnectionClient? serverConnectionClient;
+  final Database? database;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -421,6 +425,26 @@ class _SettingsPageState extends State<SettingsPage> {
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
+              if (widget.database != null) ...[
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.cloud_outlined),
+                  label: const Text('Teams teilen und abonnieren'),
+                  onPressed: () async {
+                    if (_hasChanges) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text(
+                            'Bitte die geänderten Einstellungen zuerst speichern.'),
+                      ));
+                      return;
+                    }
+                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) =>
+                          TeamSharingPage(database: widget.database!),
+                    ));
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 key: const ValueKey('server-url-input'),
                 controller: _serverUrlController,

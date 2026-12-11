@@ -1,6 +1,6 @@
-# VolleyAce Sync Server: erster Implementierungsschritt
+# VolleyAce Sync Server
 
-Der Server ist ein separates Go-Projekt. Dieser erste Slice implementiert nur:
+Der Server ist ein separates Go-Projekt und implementiert:
 
 - HTTP-Listener mit Standardadresse `127.0.0.1:8443`.
 - JSON-Konfiguration; eine gültige Klartext-Server-PIN wird beim Start atomar durch einen Argon2id-PHC-Hash ersetzt.
@@ -8,9 +8,29 @@ Der Server ist ein separates Go-Projekt. Dieser erste Slice implementiert nur:
 - Sperre der Quell-IP nach fünf ungültigen PIN-Versuchen für 30 Minuten; erfolgreiche Authentifizierung setzt den Zähler zurück.
 - Die Sperrliste liegt im Arbeitsspeicher und wird bei einem Serverneustart zurückgesetzt.
 - Geschützter `GET /api/v1/status`-Endpunkt.
+- Persistente Teamveröffentlichungen mit getrennten Lese-PINs und Schreibschlüsseln, Revisionen und manueller Aktualisierung.
 - Linux-`systemd`-Unit sowie Installations- und Wiederherstellungsskripte mit jeweils einer letzten Sicherung.
 
-Es gibt noch keine Team- oder Datensynchronisierungsrouten. Der Dienst spricht bewusst nur HTTP und soll ausschließlich lokal hinter einem HTTPS-Reverse-Proxy erreichbar sein.
+Der Dienst spricht bewusst nur HTTP und soll ausschließlich lokal hinter einem HTTPS-Reverse-Proxy erreichbar sein. Es gibt noch keine gleichzeitige Bearbeitung durch mehrere Trainer und keine Spielerzugänge.
+
+## Teamveröffentlichungen: Stufe 1
+
+Ein Trainer veröffentlicht vollständige teambezogene Stände; andere Trainer abonnieren sie lesend. Der Server darf die Inhalte lesen, es gibt keine Ende-zu-Ende-Verschlüsselung. Der Client fragt vor der Veröffentlichung ausdrücklich nach der Freigabe einschließlich personenbezogener Inhalte.
+
+Alle Routen verlangen weiterhin die Server-PIN als `Authorization: Bearer`. Lesen und Änderungen benötigen zusätzlich `X-Team-Key`: achtstellige Team-Lese-PIN oder separater zufälliger Schreibschlüssel. Nur der Schreibschlüssel erlaubt Aktualisieren und Löschen. Die Zugangsdaten liegen serverseitig als individuelle Argon2id-Hashes vor.
+
+| Methode und Route | Funktion |
+| --- | --- |
+| `POST /api/v1/teams` | Teamstand anlegen. Der Client sendet vorab sicher gespeicherte `X-Team-ID`, `X-Team-Read-PIN` und `X-Team-Key`; eine Wiederholung mit denselben Zugängen liefert den vorhandenen Stand. Ohne diese Header erzeugt der Server Zugänge und gibt sie einmalig zurück. |
+| `GET /api/v1/teams/{id}` | Aktuellen Stand mit Team-Lese-PIN oder Schreibschlüssel laden. |
+| `PUT /api/v1/teams/{id}` | Mit Schreibschlüssel und `If-Match: <revision>` veröffentlichen. Veraltete Revisionen erhalten HTTP 409. |
+| `DELETE /api/v1/teams/{id}` | Mit Schreibschlüssel und passender Revision die Veröffentlichung beenden. |
+
+POST und PUT übertragen ein JSON-Objekt vom Typ `team-publication`, Formatversion 1, mit genau einem Team und dessen zugehörigen Daten. Globale Backup-Bereiche wie Einstellungen werden abgewiesen. Die maximale Nutzlast beträgt 32 MiB; der Reverse Proxy muss diese Größe ebenfalls erlauben, beispielsweise mit `client_max_body_size 32m` bei Nginx. Auch `X-Team-Key` und `X-Team-Read-PIN` dürfen nicht protokolliert werden; Anfrage- und Antwortkörper enthalten personenbezogene Daten beziehungsweise bei der Erstellung Zugangsdaten.
+
+Teamstände liegen unter `data_directory/teams` mit Verzeichnisrechten 0700 und Dateirechten 0600. Standard für `data_directory` ist `/var/lib/volleyace-server`. Ein abweichendes Datenverzeichnis muss absolut sein; bei systemd sind dann auch `ReadWritePaths` und die Sicherungsskripte passend anzupassen. Der Standardpfad ist bereits Teil der Installationssicherung. Dateien werden vor dem Ersetzen vollständig geschrieben und synchronisiert.
+
+Falsche Teamzugänge werden unabhängig von der Server-PIN pro Quell-IP begrenzt. Nach fünf Fehlversuchen werden weitere Teamanfragen für 30 Minuten abgewiesen. Es gibt keine öffentliche Teamliste. Wer den Lesezugang kennt, kann alle veröffentlichten Inhalte dieses Teams lesen; individuelle Trainerkonten und Einzelwiderruf sind noch nicht implementiert. Zum Entziehen des gemeinsamen Lesezugangs die Veröffentlichung beenden und mit neuen Zugängen erneut anlegen. Bereits heruntergeladene Kopien bleiben möglicherweise beim Empfänger.
 
 ## Lokal starten
 

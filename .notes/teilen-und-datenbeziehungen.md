@@ -1,6 +1,6 @@
 # Teilen und Datenbeziehungen
 
-Stand: 8. Dezember 2026. Diese Notiz beschreibt den vorhandenen Stand als Grundlage für die Diskussion über Cloud-Synchronisierung. Cloud-Sync ist bisher nicht implementiert.
+Stand: 11. Dezember 2026. Diese Notiz beschreibt den vorhandenen Stand und die abgestimmte Ausbaureihenfolge für Teilen und Cloud-Synchronisierung. Stufe 1 ist als erste manuelle Teamveröffentlichung mit getrennten Leseabonnements umgesetzt; Stufen 2 bis 4 bleiben Zielbild. Es gibt noch keine automatische oder mehrseitige Synchronisierung.
 
 ## Formate und Transport
 
@@ -41,7 +41,7 @@ flowchart TD
 
 - Eine Person kann mehreren Teams angehören. Teamspieler und -trainer können über `personId` auf einen zentralen Personendatensatz verweisen. Trikotnummer, Position und Profil werden beim Teammitglied gespeichert.
 - Ein Spiel kann über `teamId` einem Team zugeordnet sein. Spielteilnehmer speichern zusätzlich Name und Nummer sowie gegebenenfalls IDs des Herkunftsteams und Teamspielers. Verlauf und weitere Spielinformationen gehören zum Spiel.
-- Ein Training kann mehreren Teams und mehreren Trainingsplänen zugeordnet sein. Es enthält Übungen als Kopien sowie Teilnahme, Kommentare und Gästenamen.
+- Ein Training kann ehreren Teams und mehreren Trainingsplänen zugeordnet sein. Es enthält Übungen als Kopien sowie Teilnahme, Kommentare und Gästenamen.
 - Ein Trainingsplan enthält ebenfalls Übungskopien. Übungen können eine Taktiktafel eingebettet enthalten; separat gespeicherte Taktiken sind ein eigener Datenbereich.
 - Beziehungen sind nicht ausschließlich ein Baum: Personen und Trainings können mehrere Teams betreffen. Einzelne gespeicherte Datensätze und eingebettete Kopien müssen daher unterschieden werden.
 
@@ -71,21 +71,79 @@ Der Import über den Team-Importdialog filtert diese globalen Bereiche heraus. B
 - Die vorhandenen IDs sind lokale Werte, nicht zuverlässig geräteübergreifend eindeutige Identitäten. Gleiche IDs auf verschiedenen Geräten können unterschiedliche Datensätze bezeichnen. Die heutigen Importwege sind daher noch keine verlässliche Synchronisierung.
 - Das direkte Öffnen einer `.vace`-Datei und der Import über eine Fachseite können unterschiedliche Importpfade und damit unterschiedliches Verhalten verwenden.
 
-## Bisher besprochene Sync-Richtung
+## Abgestimmte Ausbaustufen
 
-Dies sind Diskussionsentscheidungen, keine bereits implementierten Funktionen:
+Die folgende Reihenfolge wurde am 11. Dezember 2026 festgelegt. Die erste Umsetzung beschränkt sich auf Stufe 1; spätere Stufen sind bei Identitäten und Berechtigungen vorzubereiten, aber noch nicht vollständig zu implementieren.
 
-- Zunächst manueller Sync; eine spätere Automatisierung bleibt möglich.
-- Ein Client ist pro veröffentlichtem Team zunächst der schreibende Master. Weitere Clients erhalten zunächst nur Lesezugriff.
-- Abonnierte Teams sind auf lesenden Geräten schreibgeschützt. Welche zugehörigen Spiele, Trainings und gemeinsam genutzten Datensätze darunterfallen, ist noch festzulegen.
-- Ein teambezogenes Paket und ein Server mit getrennten Lese- und Schreibberechtigungen sind eine mögliche Grundlage. Identität, Schlüsselverwaltung, Wiederherstellung des Schreibzugangs und Schutz personenbezogener Daten müssen noch ausgearbeitet werden.
-- Eine Strategie für Schreibkonflikte wird später benötigt, falls mehrere Clients Daten bearbeiten dürfen. Auch für die erste Version müssen lokale Überschreibungen und unbeabsichtigtes Offenlegen fremder Daten ausgeschlossen werden.
+| Stufe | Ziel | Schreibzugriff | Lesezugriff |
+| --- | --- | --- | --- |
+| 1 | Ein Trainer erfasst und veröffentlicht Daten; andere abonnieren sie lesend. | Ein verantwortlicher Trainer über zunächst ein schreibendes Gerät. | Abonnenten sehen den freigegebenen Teamstand. |
+| 2 | Alle berechtigten Trainer können Daten erfassen. | Mehrere Trainer für die jeweils freigegebenen Teams und Datenbereiche. | Bestehende lesende Abonnements bleiben möglich. |
+| 3 | Spieler melden ihre Trainingsteilnahme. | Spieler für ihre eigene Teilnahmemeldung; Trainer weiterhin gemäß ihrer Berechtigung. | Die Sichtbarkeit der Meldungen wird vor Umsetzung festgelegt. |
+| 4 | Persönliche Spielerakten mit Trainerfeedback und eigenen Statistiken. | Berechtigte Trainer geben dem jeweiligen Spieler Rückmeldung. | Spieler sehen ihre eigene freigegebene Akte einschließlich Feedback und Statistiken. |
 
-Offene fachliche Frage: Welche zugehörigen Daten sollen beim Veröffentlichen eines Teams enthalten sein, insbesondere gemeinsame Personen, Trainingspläne und Trainings mehrerer Teams?
+### Stufe 1: Ein Trainer und lesende Abonnements
+
+Festgelegt am 11. Dezember 2026: Empfänger sind zunächst weitere Trainer. Der Umfang entspricht dem teambezogenen Teilen einschließlich Kader, Spielen und Statistiken, Trainings, zugehörigen Plänen und Übungen; keine globalen App-Daten. Der Server darf die Inhalte lesen, Ende-zu-Ende-Verschlüsselung ist für Stufe 1 nicht vorgesehen.
+
+- Ein Trainer erfasst die Daten und veröffentlicht den freigegebenen Stand eines Teams. In der ersten technischen Umsetzung ist dafür zunächst ein Client der schreibende Master.
+- Andere Nutzer abonnieren das Team lesend. Abonnierte Inhalte sind auf diesen Geräten schreibgeschützt und dürfen nicht als Änderungen zurückgeschrieben werden.
+- Zunächst erfolgen Veröffentlichung und Abruf manuell; eine spätere Automatisierung bleibt möglich.
+- Das Weitergeben einer unabhängigen `.vace`-Kopie bleibt ein anderer Vorgang als ein Abonnement: Eine Kopie erhält nicht automatisch spätere Veröffentlichungen.
+- Das Leseabonnement enthält den ausdrücklich freigegebenen Teamstand einschließlich darin enthaltener personenbezogener Angaben, Teilnahme und Kommentare. Die App fragt vor dem Veröffentlichen nach der Bestätigung; die Berechtigung der Empfänger muss der Trainer sicherstellen.
+- Gemeinsame Personen und Trainings mehrerer Teams dürfen keine unbeabsichtigten Daten anderer Teams offenlegen. Globale Einstellungen, Startseiten- oder Arcade-Daten gehören nicht in eine Teamveröffentlichung.
+- Die bisherigen lokalen IDs dürfen weder fremde lokale Datensätze überschreiben noch gleichnamige Personen auf verschiedenen Geräten automatisch gleichsetzen.
+
+### Stufe 2: Mehrere schreibende Trainer
+
+- Alle für ein Team berechtigten Trainer sollen Daten erfassen und bearbeiten können. Schreibrechte werden nicht pauschal jedem Abonnenten eingeräumt.
+- Das Ein-Schreiber-Modell aus Stufe 1 wird um mehrere berechtigte Schreiber erweitert. Traineridentitäten müssen von Geräteidentitäten unterschieden werden.
+- Vor dieser Umsetzung sind Regeln für konkurrierende Änderungen, Offline-Bearbeitung, Löschungen und veraltete Datenstände festzulegen. Änderungen dürfen nicht unbemerkt durch den Stand eines anderen Trainers verloren gehen.
+- Einladung, Entzug von Schreibrechten, Zuständigkeit für ein Team und Wechsel des verantwortlichen Trainers sind noch auszuarbeiten.
+
+### Stufe 3: Trainingsteilnahme durch Spieler
+
+- Ein Spieler kann seine eigene Trainingsteilnahme melden. Dies verleiht ihm keine allgemeinen Schreibrechte auf Team-, Trainings- oder fremde Spielerdaten.
+- Dafür braucht es eine verlässliche Zuordnung zwischen einem individuellen Zugang und dem zugehörigen Spieler beziehungsweise der Person.
+- Noch offen sind die möglichen Meldestatus, Änderungsfristen, die Sichtbarkeit für andere Spieler und das Verhältnis zwischen Spielermeldung und vom Trainer erfasster tatsächlicher Anwesenheit.
+- Ob und wie Eltern oder andere Vertretungen für einen Spieler melden dürfen, wird gesondert entschieden.
+
+### Stufe 4: Persönliche Spielerakten
+
+- Trainer können einem Spieler persönliche Rückmeldungen in seiner Akte geben. Der Spieler kann die für ihn freigegebenen Rückmeldungen und seine eigenen Statistiken einsehen.
+- Spielerakten bilden einen eigenen geschützten Datenbereich. Ein allgemeines Team-Leseabonnement darf keinen Zugriff auf die Akten anderer Spieler vermitteln.
+- Welche Trainer eine Akte sehen und bearbeiten dürfen, insbesondere bei mehreren Teams oder einem Teamwechsel, ist vor Umsetzung festzulegen.
+- Ebenfalls offen sind die Trennung von internen Trainernotizen und sichtbarem Feedback, Aufbewahrung und Löschung sowie gegebenenfalls Einwilligungs- und Vertretungsregeln bei Minderjährigen.
+- Die Zuordnung von Statistiken zu einer Person muss auch bei mehreren Teams zuverlässig sein, ohne dadurch Daten anderer Spieler zugänglich zu machen.
+
+### Umsetzungsstand und Grenzen von Stufe 1
+
+- Ein vollständiger Teamstand wird mit Formatversion 1 und monotoner Serverrevision übertragen. Ein separater `cloud_teams`-Store trennt Cloud-IDs und zugehörige lokale Daten; abonnierte Inhalte werden nicht in die lokalen Fach-Stores importiert.
+- Lese-PIN und zufälliger Schreibschlüssel liegen im Keyring, serverseitig nur als Argon2id-Hashes. Team-ID und Zugänge werden vor der ersten Übertragung gesichert; Wiederholungen einer unterbrochenen Anlage erzeugen kein neues Team.
+- Manuelles Veröffentlichen, Abonnieren, Abrufen, Beenden einer Veröffentlichung und Entfernen eines Abonnements sind erreichbar über Teams und Cloud-Einstellungen. Der Server prüft Schreibrechte und Revisionen; ein Lesezugang kann nicht ändern oder löschen.
+- Ein Schreibzugang kann ausdrücklich angezeigt, gesichert und auf einem anderen Gerät wiederhergestellt werden. Er ist nicht Teil des normalen Komplettbackups. Ohne ursprünglichen Keyring oder gesicherten Zugang ist kein administrativer Wiederherstellungsweg implementiert. Nach einem Gerätewechsel muss vor dem Veröffentlichen ein passendes lokales Team bewusst zugeordnet werden.
+- Gemeinsame Mehrteam-Trainings und nicht eindeutig zugeordnete Spiele werden zunächst vor dem Upload abgewiesen. Eine sichere teambezogene Projektion dieser Inhalte ist noch offen; sie werden nicht still ausgelassen oder ungefiltert veröffentlicht.
+- Die gesonderte Leseansicht zeigt die enthaltenen Daten sowie Satzstände und einfache Spieler-Punkt-/Fehlerzahlen. Die vollständigen interaktiven lokalen Analyseansichten und Taktikeditoren werden nicht eingebettet.
+- Der gemeinsam genutzte Lesezugang ist noch nicht pro Empfänger widerrufbar. Zum Entziehen des Zugangs kann die Veröffentlichung beendet und neu angelegt werden; bereits heruntergeladene Kopien bleiben möglicherweise erhalten.
+- QR-Einrichtung, automatische Aktualisierung und Stufen 2 bis 4 sind noch nicht implementiert.
+
+## Technische Richtung und offene Entscheidungen
+
+Die folgenden Punkte sind Empfehlungen beziehungsweise noch auszuarbeitende Entscheidungen. Sie sind durch die Ausbaureihenfolge nicht automatisch als konkrete Implementierung beschlossen:
+
+- **Getrennte Datenbestände:** Abonnierte Teamstände getrennt von lokal selbst verwalteten Datensätzen speichern. Eine bewusst gewünschte Übernahme als bearbeitbare Kopie wäre eine eigene Aktion.
+- **Identitäten:** Geräteübergreifend eindeutige Team- und Datenidentitäten sowie eine explizite Zuordnung zu lokalen Datensätzen vorsehen. Persönliche Zugänge werden spätestens mit Stufe 3 benötigt; mehrere Trainer müssen bereits in Stufe 2 getrennt autorisierbar sein.
+- **Übertragung in Stufe 1:** Als einfache Grundlage vollständige, ausdrücklich gefilterte Teamstände mit Schema-Version und Veröffentlichungsrevision prüfen. Noch kein ungeprüftes Hochladen des heutigen Team-Bundles und keine mehrseitige Datensatz-Synchronisierung.
+- **Berechtigungen:** Serverzugang, Team-Lesezugang, Trainer-Schreibzugang und später persönliche Spielerrechte getrennt behandeln und serverseitig durchsetzen. Eine ausgeblendete Schaltfläche im Client ist keine Zugriffskontrolle.
+- **Schutzumfang:** Vor Umsetzung festlegen, welche Inhalte auf dem Server gespeichert werden, wer sie entschlüsseln beziehungsweise lesen kann und ob zusätzlich zur Transportverschlüsselung eine Ende-zu-Ende-Verschlüsselung erforderlich ist.
+- **Wiederherstellung:** Verlust von Gerät oder Schreibzugang, Gerätewechsel und Übergabe an einen anderen Trainer ausdrücklich regeln. Ein separat sicherbarer Wiederherstellungsschlüssel ist ein Vorschlag, noch keine beschlossene Lösung.
+- **Löschungen und Abonnementende:** Festlegen, wie gelöschte oder nicht mehr freigegebene Daten beim nächsten Abruf behandelt werden und was nach Ende eines Abonnements offline erhalten bleiben darf. Bereits heruntergeladene Daten lassen sich nicht zuverlässig aus fremden Kopien zurückrufen.
+
+Die nächste fachliche Entscheidung für Stufe 1 ist der konkrete Veröffentlichungsumfang: Kader, Spiele und Statistiken, Trainings, Trainingspläne und Übungen sowie der Umgang mit gemeinsamen Personen und Trainings mehrerer Teams. Danach folgen Paketformat und Berechtigungsablauf.
 
 ## Serverkonzept: erste Grundlage
 
-Die Cloud-Synchronisierung ist noch nicht implementiert. Vorhanden ist der erste Go-Serverkern mit PIN-geschütztem Status-Endpunkt, Argon2id-Konfiguration, IP-Sperre und Linux-`systemd`-Installationsgrundlage. Team- und Daten-Sync-Routen fehlen noch; Betriebsanleitung und Tests stehen unter [server/README.md](../server/README.md).
+Vorhanden sind der Go-Serverkern mit PIN-geschütztem Status-Endpunkt, Argon2id-Konfiguration, IP-Sperre und Linux-`systemd`-Installationsgrundlage sowie persistente Teamveröffentlichungsrouten mit Lese-/Schreibtrennung und Revisionsprüfung. Betriebsanleitung und Tests stehen unter [server/README.md](../server/README.md).
 
 ### Vorgaben
 
@@ -97,7 +155,7 @@ Die Cloud-Synchronisierung ist noch nicht implementiert. Vorhanden ist der erste
 - Der Server darf aus dem Internet nur über den Reverse Proxy erreichbar sein; empfohlen wird zusätzlich eine Firewall.
 - In der ersten Version laufen Reverse Proxy und Go-Dienst auf demselben Host. Der Go-Dienst ist nur lokal erreichbar; der Reverse Proxy terminiert TLS und leitet Anfragen per HTTP an den Go-Dienst weiter. Remote-Proxies werden vorerst nicht unterstützt.
 - Jede Anfrage an die Server-API benötigt die Server-PIN. Anfragen ohne gültige PIN werden abgewiesen.
-- Die Server-PIN schützt ausschließlich den Zugang zum Server. Teambezogener Zugriff wird zusätzlich über Team-PINs geregelt.
+- Die Server-PIN schützt ausschließlich den Zugang zum Server. Teambezogener Zugriff ist separat zu autorisieren; Team-PINs sind der bisherige Ansatz für Stufe 1, keine ausreichende Grundlage für persönliche Spielerrechte in Stufe 3 und 4.
 
 ### PIN und Konfiguration
 
@@ -107,9 +165,9 @@ Die Cloud-Synchronisierung ist noch nicht implementiert. Vorhanden ist der erste
 - Für eine PIN-Änderung trägt der Administrator die neue PIN als Klartext in die Konfiguration ein und startet den Dienst neu. Der Dienst ersetzt den Wert erneut durch einen Hash.
 - Clients müssen ihre Server-PIN manuell aktualisieren; der Administrator kommuniziert die neue PIN an sie.
 - Die globale Server-PIN hat mindestens acht Zeichen und enthält mindestens eine Zahl sowie Groß- und Kleinbuchstaben.
-- Für Teamzugriff gibt es zwei Geheimnisse: eine Lese-PIN mit acht Ziffern und eine separate Master-PIN für Schreibrechte mit mindestens zwölf Zeichen aus Buchstaben, Zahlen und Sonderzeichen.
+- Der bisherige Entwurf für Stufe 1 sieht zwei Team-Geheimnisse vor: eine Lese-PIN mit acht Ziffern und eine separate Master-PIN für Schreibrechte mit mindestens zwölf Zeichen aus Buchstaben, Zahlen und Sonderzeichen. Dieses Modell einschließlich der Stärke der Lese-PIN ist vor Umsetzung zu prüfen; es ersetzt keine individuellen Zugänge für spätere Stufen.
 - Der Master erzeugt und verteilt die Team-PINs; Änderungen und Rücksetzungen erfolgen über den Master. Die Server-PIN ist keine Team-Rollen-Autorisierung.
-- Geht Master-Gerät oder Master-PIN verloren, gibt es keine Wiederherstellung. Das Team und sein Serverbestand sind dann verloren; diese Konsequenz muss beim Einrichten klar angezeigt werden.
+- Die frühere Annahme eines unwiederbringlichen Verlusts bei verlorenem Master-Gerät oder verlorener Master-PIN ist nicht als endgültige Vorgabe festgelegt. Wiederherstellung, Zugangssicherung und Trainerwechsel bleiben vor Umsetzung von Stufe 1 zu entscheiden; der Verlust eines Zugangsmittels bedeutet nicht automatisch, dass der Serverbestand gelöscht ist.
 - Nach fünf fehlgeschlagenen PIN-Versuchen wird die Quell-IP für 30 Minuten blockiert. Ein erfolgreicher Versuch setzt den Fehlversuchszähler zurück. Eine Gerätekennung wird in der ersten Version nicht verwendet.
 
 ### Servereinrichtung per QR-Code

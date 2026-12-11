@@ -8,6 +8,7 @@ import 'package:sembast/sembast.dart';
 import '../analytics/match_stats_page.dart';
 import '../backup/app_backup_service.dart';
 import '../theme/app_palette.dart';
+import '../sharing/team_sharing_page.dart';
 import 'players_page.dart';
 
 class LocalPerson {
@@ -1153,6 +1154,14 @@ class _TeamsPageState extends State<TeamsPage> {
           title: const Text('Teams'),
           actions: [
             IconButton(
+              tooltip: 'Teams teilen und abonnieren',
+              icon: const Icon(Icons.cloud_outlined),
+              onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) =>
+                          TeamSharingPage(database: widget.database))),
+            ),
+            IconButton(
               key: const ValueKey('import-single-team'),
               tooltip: 'Einzelnes Team importieren',
               icon: const Icon(Icons.upload_outlined),
@@ -1259,6 +1268,15 @@ class _TeamsPageState extends State<TeamsPage> {
                       widget.database,
                       team,
                     )),
+            const SizedBox(height: 12),
+            _DetailTile(
+                title: 'Team in der Cloud veröffentlichen',
+                subtitle: 'Teamstand und Lesezugänge verwalten',
+                icon: Icons.cloud_upload_outlined,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => TeamSharingPage(
+                          database: widget.database, initialTeamId: team.id),
+                    ))),
             const SizedBox(height: 12),
             _DetailTile(
                 title: 'Team löschen',

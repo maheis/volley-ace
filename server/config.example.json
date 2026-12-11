@@ -1,4 +1,5 @@
 {
     "listen_address": "127.0.0.1:8443",
-    "server_pin": ""
+    "server_pin": "",
+    "data_directory": "/var/lib/volleyace-server"
 }

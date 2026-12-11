@@ -32,7 +32,7 @@ jobs:
       - name: Check Linux updater
         run: |
           bash -n assets/updates/install-update.sh
-          flutter test test/linux_update_test.dart test/server_connection_client_test.dart
+          flutter test test/linux_update_test.dart test/server_connection_client_test.dart test/team_publication_test.dart test/team_sharing_test.dart
       - name: Build Linux release
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
