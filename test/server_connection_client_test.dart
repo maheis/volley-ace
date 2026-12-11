@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/settings/app_settings.dart';
@@ -33,6 +35,42 @@ class _MemoryServerCredentialStore implements ServerCredentialStore {
 }
 
 void main() {
+  testWidgets('Linux preview checkbox is saved with the other settings',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    AppSettings? saved;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+          builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    saved = await Navigator.of(context).push<AppSettings>(
+                      MaterialPageRoute(
+                          builder: (_) => SettingsPage(
+                                initial: AppSettings.defaults,
+                                serverConnectionClient: ServerConnectionClient(
+                                  credentialStore:
+                                      _MemoryServerCredentialStore(),
+                                ),
+                              )),
+                    );
+                  },
+                  child: const Text('Open settings'),
+                ),
+              )),
+    ));
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    final checkbox = find.byKey(const ValueKey('preview-updates-checkbox'));
+    expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    expect(saved?.preview, isTrue);
+  });
+
   test('status endpoint requires HTTPS and a root server URL', () {
     expect(
       ServerConnectionClient.statusUriFor('https://sync.example'),

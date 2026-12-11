@@ -31,6 +31,7 @@ Future<void> main() async {
       settingsController: settingsController,
       database: database,
       initialVaceContent: initialVaceContent,
+      checkForUpdates: Platform.isLinux,
     ),
   );
 }

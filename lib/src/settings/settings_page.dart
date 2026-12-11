@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
 import 'app_settings.dart';
 import '../theme/app_palette.dart';
@@ -25,6 +27,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late int _accentColorValue;
   late int _highlightColorValue;
   late bool _allowUntrustedServerCertificate;
+  late bool _preview;
   late final TextEditingController _serverUrlController;
   late final TextEditingController _serverPinController;
   late final ServerConnectionClient _serverConnectionClient;
@@ -37,6 +40,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   bool get _hasChanges {
     return _fontFamily != widget.initial.fontFamily ||
+        _preview != widget.initial.preview ||
         _textScaleFactor != widget.initial.textScaleFactor ||
         _useLightTheme != widget.initial.useLightTheme ||
         _accentColorValue != widget.initial.accentColorValue ||
@@ -56,6 +60,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _fontFamily = widget.initial.fontFamily;
     _textScaleFactor = widget.initial.textScaleFactor;
     _useLightTheme = widget.initial.useLightTheme;
+    _preview = widget.initial.preview;
     _accentColorValue = widget.initial.accentColorValue;
     _highlightColorValue = widget.initial.highlightColorValue;
     _allowUntrustedServerCertificate =
@@ -111,6 +116,7 @@ class _SettingsPageState extends State<SettingsPage> {
           highlightColorValue: _highlightColorValue,
           serverUrl: _serverUrlController.text.trim(),
           allowUntrustedServerCertificate: _allowUntrustedServerCertificate,
+          preview: _preview,
         ),
       );
     } catch (_) {
@@ -238,6 +244,15 @@ class _SettingsPageState extends State<SettingsPage> {
           body: ListView(
             padding: const EdgeInsets.all(12),
             children: [
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)
+                CheckboxListTile(
+                  key: const ValueKey('preview-updates-checkbox'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Preview'),
+                  value: _preview,
+                  onChanged: (value) =>
+                      setState(() => _preview = value ?? false),
+                ),
               const Text(
                 'Schriftart',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),

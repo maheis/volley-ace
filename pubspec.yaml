@@ -27,6 +27,9 @@ dependencies:
 
   material_ui: any
   cupertino_ui: any
+  pub_semver: ^2.2.1
+  package_info_plus: ^10.2.2
+  archive: ^4.7.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -39,6 +42,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/sounds/
+    - assets/updates/
   fonts:
     - family: OpenDyslexic
       fonts:
