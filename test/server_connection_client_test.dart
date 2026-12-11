@@ -62,7 +62,17 @@ void main() {
     ));
     await tester.tap(find.text('Open settings'));
     await tester.pumpAndSettle();
+    expect(find.text('Design'), findsOneWidget);
     final checkbox = find.byKey(const ValueKey('preview-updates-checkbox'));
+    await tester.scrollUntilVisible(
+      checkbox,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Update'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Update')).dy,
+        lessThan(tester.getTopLeft(checkbox).dy));
+    expect(find.text('Cloud'), findsOneWidget);
     expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
     await tester.tap(checkbox);
     await tester.pumpAndSettle();

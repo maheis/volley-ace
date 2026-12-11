@@ -244,15 +244,11 @@ class _SettingsPageState extends State<SettingsPage> {
           body: ListView(
             padding: const EdgeInsets.all(12),
             children: [
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)
-                CheckboxListTile(
-                  key: const ValueKey('preview-updates-checkbox'),
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Preview'),
-                  value: _preview,
-                  onChanged: (value) =>
-                      setState(() => _preview = value ?? false),
-                ),
+              const Text(
+                'Design',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'Schriftart',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -403,9 +399,25 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
               ),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux) ...[
+                const Divider(height: 32),
+                const Text(
+                  'Update',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  key: const ValueKey('preview-updates-checkbox'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Preview'),
+                  value: _preview,
+                  onChanged: (value) =>
+                      setState(() => _preview = value ?? false),
+                ),
+              ],
               const Divider(height: 32),
               const Text(
-                'Serververbindung',
+                'Cloud',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
