@@ -31,6 +31,9 @@ dependencies:
   package_info_plus: ^10.2.2
   archive: ^4.7.1
   qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.0
+  zxing2: ^0.2.4
+  image: ^4.13.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

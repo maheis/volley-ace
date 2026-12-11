@@ -23,6 +23,7 @@ import 'training/training_menu_page.dart';
 import 'training/training_plans_page.dart';
 import 'theme/app_palette.dart';
 import 'updates/linux_update_gate.dart';
+import 'sharing/team_sharing_page.dart';
 
 class VolleyAceApp extends StatelessWidget {
   const VolleyAceApp({
@@ -90,6 +91,7 @@ class VolleyAceApp extends StatelessWidget {
                 onOpenScoreboard: () => _openScoreboard(homeContext),
                 onOpenMatchStats: () => _openMatchStats(homeContext),
                 onOpenTeams: () => _openTeams(homeContext),
+                onOpenCloud: () => _openCloud(homeContext),
                 onOpenPlayers: () => _openPlayers(homeContext),
                 onOpenTactics: () => _openTactics(homeContext),
                 onOpenTraining: () => _openTrainingMenu(homeContext),
@@ -103,6 +105,12 @@ class VolleyAceApp extends StatelessWidget {
         );
       },
     );
+  }
+
+  Future<void> _openCloud(BuildContext context) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder: (_) => TeamSharingPage(database: database),
+    ));
   }
 
   Future<void> _openScoreboard(BuildContext context) async {

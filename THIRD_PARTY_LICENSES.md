@@ -38,3 +38,9 @@ The Linux updater directly uses these packages (their license texts are also inc
 - `pub_semver`: BSD-3-Clause, https://pub.dev/packages/pub_semver/license
 
 Team access QR codes use `qr_flutter` (BSD-3-Clause), https://pub.dev/packages/qr_flutter/license. Its license text is included in Flutter's bundled license registry.
+
+Optional QR input uses these packages; their license texts are included in Flutter's bundled license registry:
+
+- `mobile_scanner`: BSD-3-Clause, https://pub.dev/packages/mobile_scanner/license
+- `zxing2`: BSD-3-Clause, https://pub.dev/packages/zxing2/license
+- `image`: MIT, https://pub.dev/packages/image/license

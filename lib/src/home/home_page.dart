@@ -39,6 +39,7 @@ class HomePage extends StatefulWidget {
     required this.onOpenScoreboard,
     required this.onOpenMatchStats,
     required this.onOpenTeams,
+    this.onOpenCloud,
     this.onOpenPlayers,
     required this.onOpenTactics,
     required this.onOpenTraining,
@@ -53,6 +54,7 @@ class HomePage extends StatefulWidget {
   final VoidCallback onOpenScoreboard;
   final Future<void> Function() onOpenMatchStats;
   final VoidCallback onOpenTeams;
+  final VoidCallback? onOpenCloud;
   final VoidCallback? onOpenPlayers;
   final VoidCallback onOpenTactics;
   final Future<void> Function() onOpenTraining;
@@ -420,6 +422,18 @@ class _HomePageState extends State<HomePage> with WindowListener {
               onTap: widget.onOpenTeams,
             ),
           ),
+          if (widget.onOpenCloud != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                key: const ValueKey('main-menu-cloud'),
+                leading: Icon(Icons.cloud_outlined, color: highlightColor),
+                title: const Text('Cloud'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: widget.onOpenCloud,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Card(
             child: ListTile(

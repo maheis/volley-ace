@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:image/image.dart' as image;
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/settings/app_settings.dart';
 import 'package:volleyace/src/settings/server_connection_client.dart';
@@ -10,6 +11,10 @@ import 'package:volleyace/src/sharing/team_sharing_repository.dart';
 import 'package:volleyace/src/sharing/team_sharing_page.dart';
 import 'package:volleyace/src/sharing/shared_team_page.dart';
 import 'package:volleyace/src/teams/teams_page.dart';
+import 'package:volleyace/src/app.dart';
+import 'package:volleyace/src/settings/settings_controller.dart';
+import 'package:volleyace/src/settings/settings_repository.dart';
+import 'package:volleyace/src/sharing/team_qr_input.dart';
 
 class MemoryTeamKeys implements TeamKeyStore {
   final values = <String, String>{};
@@ -289,6 +294,177 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'QR input fills the link dialog but subscribes only after confirmation',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final access = await repository.accessBackup(published);
+      final readerDatabase =
+          await databaseFactoryMemory.openDatabase('qr-link-reader');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      return (published, access, readerDatabase, reader);
+    });
+    final (published, access, readerDatabase, reader) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+        home: TeamSharingPage(
+      database: readerDatabase,
+      repository: reader,
+      qrReader: (_, __) async => access,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('subscribe-team')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('read-team-qr')));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('cloud-team-id')))
+            .controller!
+            .text,
+        published.id);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('cloud-team-pin')))
+            .controller!
+            .text,
+        server.readPIN);
+    expect(server.methods, ['POST']);
+    await tester.tap(find.text('Abonnieren'));
+    await tester.pumpAndSettle();
+    expect(server.methods, ['POST', 'GET']);
+    expect(find.text('Lokales Team'), findsOneWidget);
+    expect(find.text('Lesezugriff anzeigen'), findsOneWidget);
+    expect(find.text('Schreibzugriff anzeigen'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QR for another server does not fill or submit team access',
+      (tester) async {
+    final code = jsonEncode({
+      'type': 'volleyace-team-access',
+      'version': 1,
+      'server': 'https://other.example',
+      'id': 'a' * 32,
+      'readPin': '01234567'
+    });
+    await tester.pumpWidget(MaterialApp(
+        home: TeamSharingPage(
+      database: database,
+      repository: repository,
+      qrReader: (_, __) async => code,
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('subscribe-team')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('read-team-qr')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('anderen Server'), findsOneWidget);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('cloud-team-id')))
+            .controller!
+            .text,
+        isEmpty);
+    expect(server.methods, isEmpty);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('published team cards expose read and write access directly',
+      (tester) async {
+    final published = (await tester.runAsync(() => repository.publish(team)))!;
+    await tester.pumpWidget(MaterialApp(
+        home: TeamSharingPage(database: database, repository: repository)));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(ValueKey('show-read-access-${published.recordKey}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('team-access-qr')), findsOneWidget);
+    await tester.tap(find.text('Schließen'));
+    await tester.pumpAndSettle();
+    await tester
+        .tap(find.byKey(ValueKey('show-write-access-${published.recordKey}')));
+    await tester.pumpAndSettle();
+    expect(find.text('Schreibzugang sichern'), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-access-qr')), findsNothing);
+    final backups = tester
+        .widgetList<SelectableText>(find.byType(SelectableText))
+        .map((widget) => widget.data)
+        .whereType<String>();
+    expect(backups.any((value) => value.contains(server.writeKey!)), isTrue);
+    await tester.tap(find.text('Schließen'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('home Cloud entry opens shared team management', (tester) async {
+    final controller = SettingsController(SettingsRepository(database));
+    await tester.runAsync(controller.load);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+        VolleyAceApp(settingsController: controller, database: database));
+    await tester.pumpAndSettle();
+    final cloud = find.byKey(const ValueKey('main-menu-cloud'));
+    await tester.scrollUntilVisible(cloud, 240,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(cloud);
+    await tester.pumpAndSettle();
+    expect(find.byType(TeamSharingPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  test('QR image decoder reads a rendered invitation locally', () async {
+    final published = await repository.publish(team);
+    final access = await repository.accessBackup(published);
+    final rendered = (await QrPainter(data: access, version: QrVersions.auto)
+        .toImageData(512))!;
+    final qrImage = image.decodePng(rendered.buffer.asUint8List())!;
+    final canvas = image.Image(width: 640, height: 640);
+    image.fill(canvas, color: image.ColorRgb8(255, 255, 255));
+    image.compositeImage(canvas, qrImage, dstX: 64, dstY: 64);
+    final decoded = TeamQrInput.decodeImage(image.encodePng(canvas));
+    final invitation =
+        TeamReadAccess.parse(decoded, serverUrl: settings.serverUrl);
+    expect(invitation.id, published.id);
+    expect(invitation.pin, server.readPIN);
+  });
+
+  test('QR image decoder rejects invalid images', () {
+    expect(
+        () => TeamQrInput.decodeImage(
+            image.encodePng(image.Image(width: 40, height: 40))),
+        throwsFormatException);
+  });
+
+  test('QR linking rejects writer credentials and malformed access', () {
+    final access = {
+      'type': 'volleyace-team-access',
+      'version': 1,
+      'server': settings.serverUrl,
+      'id': 'a' * 32,
+      'readPin': '01234567'
+    };
+    expect(
+        TeamReadAccess.parse(jsonEncode(access), serverUrl: settings.serverUrl)
+            .pin,
+        '01234567');
+    for (final modification in [
+      {'writeKey': 'private'},
+      {'id': '../invalid'},
+      {'readPin': '123'},
+      {'version': 2},
+    ]) {
+      expect(
+          () => TeamReadAccess.parse(jsonEncode({...access, ...modification}),
+              serverUrl: settings.serverUrl),
+          throwsFormatException);
+    }
   });
 
   test('interrupted first upload retains keys and retries the same publication',

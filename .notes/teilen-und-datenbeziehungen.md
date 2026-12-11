@@ -126,7 +126,8 @@ Festgelegt am 11. Dezember 2026: Empfänger sind zunächst weitere Trainer. Der 
 - Gemeinsame Mehrteam-Trainings und nicht eindeutig zugeordnete Spiele werden zunächst vor dem Upload abgewiesen. Eine sichere teambezogene Projektion dieser Inhalte ist noch offen; sie werden nicht still ausgelassen oder ungefiltert veröffentlicht.
 - Die gesonderte Leseansicht zeigt die enthaltenen Daten sowie Satzstände und einfache Spieler-Punkt-/Fehlerzahlen. Die vollständigen interaktiven lokalen Analyseansichten und Taktikeditoren werden nicht eingebettet.
 - Der gemeinsam genutzte Lesezugang ist noch nicht pro Empfänger widerrufbar. Zum Entziehen des Zugangs kann die Veröffentlichung beendet und neu angelegt werden; bereits heruntergeladene Kopien bleiben möglicherweise erhalten.
-- Das Lesezugangsfenster zeigt Team-ID, Lese-PIN und einen QR-Code im bestehenden versionierten Zugangsformat einschließlich Serveradresse. Schreibschlüssel und Server-PIN werden nicht in diesem QR-Code geteilt. Ein integrierter Kamera-Scanner und die Servereinrichtung per QR-Code sind noch nicht implementiert; ebenso automatische Serveraktualisierung und Stufen 2 bis 4.
+- Das Lesezugangsfenster zeigt Team-ID, Lese-PIN und einen QR-Code im bestehenden versionierten Zugangsformat einschließlich Serveradresse. Schreibschlüssel und Server-PIN werden nicht in diesem QR-Code geteilt. Verknüpfen erlaubt optional einen Kamera-Scan unter Android oder lokalen Bildimport unter Linux und Windows. Der Code füllt nur die Eingabefelder; Serverprüfung und ausdrückliche Bestätigung bleiben erforderlich. Die Servereinrichtung per QR-Code, automatische Serveraktualisierung und Stufen 2 bis 4 sind noch nicht implementiert.
+- Der Cloud-Bereich ist direkt aus dem Hauptfenster erreichbar. Geteilte Teamkacheln bieten einen direkten Lesezugriffsbutton sowie für den veröffentlichenden Trainer einen separaten Schreibzugriffsbutton.
 
 ## Technische Richtung und offene Entscheidungen
 

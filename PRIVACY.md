@@ -59,6 +59,8 @@ Bei einer bestätigten Cloud-Veröffentlichung werden die ausgewählten teambezo
 
 Die App benötigt für ihre Kernfunktionen keine Benutzerkonten und keine Cloud-Dienste. Unter Linux setzt der sichere Speicher einen verfügbaren Secret Service/Keyring voraus; unter Windows wird der Windows Credential Manager und unter Android der Android Keystore genutzt. Die Funktion, den Bildschirm während der Nutzung aktiv zu halten, verwendet eine technische Gerätefunktion und übermittelt dabei keine personenbezogenen Daten.
 
+Zum optionalen Einlesen eines Team-QR-Codes kann die App unter Android nach ausdrücklichem Öffnen des Scanners die Kameraberechtigung anfordern. Die QR-Erkennung erfolgt auf dem Gerät; Kamerabilder werden weder gespeichert noch hochgeladen. Alternativ können ausgewählte Bilddateien lokal ausgewertet werden. Der erkannte Lesezugang wird zunächst nur in die Eingabefelder übernommen; erst die Bestätigung des Abonnements startet eine Serveranfrage. Die manuelle Eingabe bleibt ohne Kameraberechtigung möglich.
+
 ## 8. Speicherdauer und Löschung
 
 Die Daten bleiben auf deinem Gerät gespeichert, bis du sie in der App löschst, App-Daten entfernst oder die App deinstallierst. Exportdateien musst du gegebenenfalls separat löschen.

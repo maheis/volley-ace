@@ -10,13 +10,19 @@ import '../settings/server_connection_client.dart';
 import '../teams/teams_page.dart';
 import 'shared_team_page.dart';
 import 'team_sharing_repository.dart';
+import 'team_qr_input.dart';
 
 class TeamSharingPage extends StatefulWidget {
   const TeamSharingPage(
-      {super.key, required this.database, this.initialTeamId, this.repository});
+      {super.key,
+      required this.database,
+      this.initialTeamId,
+      this.repository,
+      this.qrReader});
   final Database database;
   final int? initialTeamId;
   final TeamSharingRepository? repository;
+  final TeamQrReader? qrReader;
 
   @override
   State<TeamSharingPage> createState() => _TeamSharingPageState();
@@ -162,48 +168,17 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
   }
 
   Future<void> _subscribe() async {
-    final id = TextEditingController();
-    final pin = TextEditingController();
-    final accepted = await showDialog<bool>(
+    final access = await showDialog<({String id, String pin})>(
         context: context,
-        builder: (context) => AlertDialog(
-              title: const Text('Team abonnieren'),
-              content: SizedBox(
-                  width: 400,
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    TextField(
-                        key: const ValueKey('cloud-team-id'),
-                        controller: id,
-                        autocorrect: false,
-                        decoration:
-                            const InputDecoration(labelText: 'Team-ID')),
-                    const SizedBox(height: 12),
-                    TextField(
-                        key: const ValueKey('cloud-team-pin'),
-                        controller: pin,
-                        obscureText: true,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Lese-PIN (8 Ziffern)')),
-                  ])),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Abbrechen')),
-                FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Abonnieren')),
-              ],
+        builder: (_) => _TeamLinkDialog(
+              serverUrl: _repository!.settings.serverUrl,
+              qrReader: widget.qrReader ?? TeamQrInput.read,
             ));
-    final teamID = id.text.trim();
-    final readPIN = pin.text.trim();
-    if (accepted == true && mounted) {
+    if (access != null && mounted) {
       await _perform(() async {
-        await _repository!.subscribe(teamID, readPIN);
+        await _repository!.subscribe(access.id, access.pin);
       });
     }
-    id.dispose();
-    pin.dispose();
   }
 
   Future<void> _restore() async {
@@ -390,49 +365,202 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                     const Text(
                         'Keine veröffentlichten oder abonnierten Teams.'),
                   for (final entry in _entries)
-                    ListTile(
-                      leading: Icon(entry.owner
-                          ? Icons.cloud_upload_outlined
-                          : Icons.lock_outline),
-                      title: Text(entry.name),
-                      subtitle: Text(
-                          '${entry.owner ? 'Eigene Veröffentlichung' : 'Leseabonnement'} · '
-                          '${entry.revision == 0 ? 'Noch nicht veröffentlicht' : 'Revision ${entry.revision}'}\n${entry.origin}'),
-                      isThreeLine: true,
-                      onTap: _busy
-                          ? null
-                          : () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                  builder: (_) => SharedTeamPage(team: entry))),
-                      trailing: PopupMenuButton<String>(
-                        enabled: !_busy,
-                        tooltip: 'Team-Aktionen',
-                        onSelected: (action) => _menu(entry, action),
-                        itemBuilder: (_) => [
-                          if (entry.revision > 0)
-                            const PopupMenuItem(
-                                value: 'refresh', child: Text('Aktualisieren')),
-                          if (entry.owner && _teams.isNotEmpty)
-                            const PopupMenuItem(
-                                value: 'publish',
-                                child: Text('Veröffentlichen')),
-                          if (entry.revision > 0)
-                            const PopupMenuItem(
-                                value: 'read',
-                                child: Text('Lesezugang anzeigen')),
-                          if (entry.owner)
-                            const PopupMenuItem(
-                                value: 'write',
-                                child: Text('Schreibzugang sichern')),
-                          PopupMenuItem(
-                              value: 'remove',
-                              child: Text(entry.owner
-                                  ? 'Veröffentlichung beenden'
-                                  : 'Abonnement entfernen')),
-                        ],
-                      ),
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: Column(children: [
+                        ListTile(
+                          leading: Icon(entry.owner
+                              ? Icons.cloud_upload_outlined
+                              : Icons.lock_outline),
+                          title: Text(entry.name),
+                          subtitle: Text(
+                              '${entry.owner ? 'Eigene Veröffentlichung' : 'Leseabonnement'} · '
+                              '${entry.revision == 0 ? 'Noch nicht veröffentlicht' : 'Revision ${entry.revision}'}\n${entry.origin}'),
+                          isThreeLine: true,
+                          onTap: _busy
+                              ? null
+                              : () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          SharedTeamPage(team: entry))),
+                          trailing: PopupMenuButton<String>(
+                            enabled: !_busy,
+                            tooltip: 'Team-Aktionen',
+                            onSelected: (action) => _menu(entry, action),
+                            itemBuilder: (_) => [
+                              if (entry.revision > 0)
+                                const PopupMenuItem(
+                                    value: 'refresh',
+                                    child: Text('Aktualisieren')),
+                              if (entry.owner && _teams.isNotEmpty)
+                                const PopupMenuItem(
+                                    value: 'publish',
+                                    child: Text('Veröffentlichen')),
+                              if (entry.revision > 0)
+                                const PopupMenuItem(
+                                    value: 'read',
+                                    child: Text('Lesezugang anzeigen')),
+                              if (entry.owner)
+                                const PopupMenuItem(
+                                    value: 'write',
+                                    child: Text('Schreibzugang sichern')),
+                              PopupMenuItem(
+                                  value: 'remove',
+                                  child: Text(entry.owner
+                                      ? 'Veröffentlichung beenden'
+                                      : 'Abonnement entfernen')),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Wrap(spacing: 8, runSpacing: 8, children: [
+                              if (entry.revision > 0)
+                                OutlinedButton.icon(
+                                  key: ValueKey(
+                                      'show-read-access-${entry.recordKey}'),
+                                  onPressed:
+                                      _busy ? null : () => _access(entry),
+                                  icon: const Icon(Icons.qr_code),
+                                  label: const Text('Lesezugriff anzeigen'),
+                                ),
+                              if (entry.owner)
+                                OutlinedButton.icon(
+                                  key: ValueKey(
+                                      'show-write-access-${entry.recordKey}'),
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _access(entry, write: true),
+                                  icon: const Icon(Icons.key_outlined),
+                                  label: const Text('Schreibzugriff anzeigen'),
+                                ),
+                            ]),
+                          ),
+                        ),
+                      ]),
                     ),
                 ],
               ),
+      );
+}
+
+class _TeamLinkDialog extends StatefulWidget {
+  const _TeamLinkDialog({required this.serverUrl, required this.qrReader});
+  final String serverUrl;
+  final TeamQrReader qrReader;
+
+  @override
+  State<_TeamLinkDialog> createState() => _TeamLinkDialogState();
+}
+
+class _TeamLinkDialogState extends State<_TeamLinkDialog> {
+  final _id = TextEditingController();
+  final _pin = TextEditingController();
+  bool _reading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _readQr(bool fromImage) async {
+    setState(() {
+      _reading = true;
+      _error = null;
+    });
+    try {
+      final encoded = await widget.qrReader(context, fromImage);
+      if (encoded == null || !mounted) return;
+      final access = TeamReadAccess.parse(encoded, serverUrl: widget.serverUrl);
+      _id.text = access.id;
+      _pin.text = access.pin;
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error is FormatException
+            ? error.message
+            : 'QR-Code konnte nicht eingelesen werden.');
+      }
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
+  void _confirm() {
+    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(_id.text.trim()) ||
+        !RegExp(r'^[0-9]{8}$').hasMatch(_pin.text.trim())) {
+      setState(() => _error = 'Team-ID und achtstellige Lese-PIN prüfen.');
+      return;
+    }
+    Navigator.of(context).pop((id: _id.text.trim(), pin: _pin.text.trim()));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Team abonnieren'),
+        content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+                child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('read-team-qr'),
+                    onPressed: _reading
+                        ? null
+                        : () => _readQr(!TeamQrInput.supportsCamera),
+                    icon: Icon(TeamQrInput.supportsCamera
+                        ? Icons.qr_code_scanner
+                        : Icons.image_outlined),
+                    label: Text(TeamQrInput.supportsCamera
+                        ? 'QR-Code scannen'
+                        : 'QR-Bild einlesen'),
+                  ),
+                  if (TeamQrInput.supportsCamera)
+                    IconButton(
+                      tooltip: 'QR-Bild einlesen',
+                      onPressed: _reading ? null : () => _readQr(true),
+                      icon: const Icon(Icons.image_outlined),
+                    ),
+                ]),
+                if (_reading) const LinearProgressIndicator(),
+                if (_error != null)
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(_error!,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error))),
+                const SizedBox(height: 12),
+                TextField(
+                    key: const ValueKey('cloud-team-id'),
+                    controller: _id,
+                    enabled: !_reading,
+                    autocorrect: false,
+                    decoration: const InputDecoration(labelText: 'Team-ID')),
+                const SizedBox(height: 12),
+                TextField(
+                    key: const ValueKey('cloud-team-pin'),
+                    controller: _pin,
+                    enabled: !_reading,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Lese-PIN (8 Ziffern)')),
+              ],
+            ))),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Abbrechen')),
+          FilledButton(
+              onPressed: _reading ? null : _confirm,
+              child: const Text('Abonnieren')),
+        ],
       );
 }
