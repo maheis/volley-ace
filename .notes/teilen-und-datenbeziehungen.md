@@ -119,13 +119,14 @@ Festgelegt am 11. Dezember 2026: Empfänger sind zunächst weitere Trainer. Der 
 ### Umsetzungsstand und Grenzen von Stufe 1
 
 - Ein vollständiger Teamstand wird mit Formatversion 1 und monotoner Serverrevision übertragen. Ein separater `cloud_teams`-Store trennt Cloud-IDs und zugehörige lokale Daten; abonnierte Inhalte werden nicht in die lokalen Fach-Stores importiert.
+- Abonnierte Teams werden gemeinsam mit den eigenen Teams in der normalen Teamliste angezeigt, jedoch mit Abonnement-Kennzeichnung und Schloss. Sie öffnen die schreibgeschützte Ansicht. Änderungen des Cloud-Caches aktualisieren die Liste, ohne lokale Team-IDs oder Personen zu überschreiben.
 - Lese-PIN und zufälliger Schreibschlüssel liegen im Keyring, serverseitig nur als Argon2id-Hashes. Team-ID und Zugänge werden vor der ersten Übertragung gesichert; Wiederholungen einer unterbrochenen Anlage erzeugen kein neues Team.
 - Manuelles Veröffentlichen, Abonnieren, Abrufen, Beenden einer Veröffentlichung und Entfernen eines Abonnements sind erreichbar über Teams und Cloud-Einstellungen. Der Server prüft Schreibrechte und Revisionen; ein Lesezugang kann nicht ändern oder löschen.
 - Ein Schreibzugang kann ausdrücklich angezeigt, gesichert und auf einem anderen Gerät wiederhergestellt werden. Er ist nicht Teil des normalen Komplettbackups. Ohne ursprünglichen Keyring oder gesicherten Zugang ist kein administrativer Wiederherstellungsweg implementiert. Nach einem Gerätewechsel muss vor dem Veröffentlichen ein passendes lokales Team bewusst zugeordnet werden.
 - Gemeinsame Mehrteam-Trainings und nicht eindeutig zugeordnete Spiele werden zunächst vor dem Upload abgewiesen. Eine sichere teambezogene Projektion dieser Inhalte ist noch offen; sie werden nicht still ausgelassen oder ungefiltert veröffentlicht.
 - Die gesonderte Leseansicht zeigt die enthaltenen Daten sowie Satzstände und einfache Spieler-Punkt-/Fehlerzahlen. Die vollständigen interaktiven lokalen Analyseansichten und Taktikeditoren werden nicht eingebettet.
 - Der gemeinsam genutzte Lesezugang ist noch nicht pro Empfänger widerrufbar. Zum Entziehen des Zugangs kann die Veröffentlichung beendet und neu angelegt werden; bereits heruntergeladene Kopien bleiben möglicherweise erhalten.
-- QR-Einrichtung, automatische Aktualisierung und Stufen 2 bis 4 sind noch nicht implementiert.
+- Das Lesezugangsfenster zeigt Team-ID, Lese-PIN und einen QR-Code im bestehenden versionierten Zugangsformat einschließlich Serveradresse. Schreibschlüssel und Server-PIN werden nicht in diesem QR-Code geteilt. Ein integrierter Kamera-Scanner und die Servereinrichtung per QR-Code sind noch nicht implementiert; ebenso automatische Serveraktualisierung und Stufen 2 bis 4.
 
 ## Technische Richtung und offene Entscheidungen
 

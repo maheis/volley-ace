@@ -9,6 +9,8 @@ import '../analytics/match_stats_page.dart';
 import '../backup/app_backup_service.dart';
 import '../theme/app_palette.dart';
 import '../sharing/team_sharing_page.dart';
+import '../sharing/team_sharing_repository.dart';
+import '../sharing/shared_team_page.dart';
 import 'players_page.dart';
 
 class LocalPerson {
@@ -609,6 +611,8 @@ class _TeamsPageState extends State<TeamsPage> {
   late final PeopleRepository _peopleRepository =
       PeopleRepository(widget.database);
   final List<Team> _teams = <Team>[];
+  final List<CloudTeam> _subscribedTeams = <CloudTeam>[];
+  StreamSubscription<List<CloudTeam>>? _cloudSubscription;
   final List<LocalPerson> _people = <LocalPerson>[];
   static final StoreRef<String, Map<String, dynamic>> _matchStatsStore =
       StoreRef<String, Map<String, dynamic>>('analytics');
@@ -659,11 +663,14 @@ class _TeamsPageState extends State<TeamsPage> {
   @override
   void initState() {
     super.initState();
+    _cloudSubscription = TeamSharingRepository.watchCache(widget.database)
+        .listen(_loadSubscriptions);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    unawaited(_cloudSubscription?.cancel());
     _teamNameController.dispose();
     _teamProfileController.dispose();
     _playerNameController.dispose();
@@ -674,6 +681,15 @@ class _TeamsPageState extends State<TeamsPage> {
     _coachProfileController.dispose();
     _coachPositionController.dispose();
     super.dispose();
+  }
+
+  void _loadSubscriptions(List<CloudTeam> entries) {
+    if (!mounted) return;
+    setState(() {
+      _subscribedTeams
+        ..clear()
+        ..addAll(entries.where((entry) => !entry.owner));
+    });
   }
 
   Future<void> _load() async {
@@ -1184,7 +1200,7 @@ class _TeamsPageState extends State<TeamsPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (_teams.isEmpty)
+                if (_teams.isEmpty && _subscribedTeams.isEmpty)
                   const Card(
                       child: Padding(
                           padding: EdgeInsets.all(20),
@@ -1203,6 +1219,30 @@ class _TeamsPageState extends State<TeamsPage> {
                         onTap: () => _openTeam(team),
                       ),
                     ),
+                for (final subscribed in _subscribedTeams)
+                  Card(
+                    key: ValueKey('subscribed-team-${subscribed.recordKey}'),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: ListTile(
+                      leading: _buildTeamIcon(
+                          context,
+                          Team.fromJson(Map<String, dynamic>.from(
+                              subscribed.payload['team'] as Map))),
+                      title: Text(subscribed.name),
+                      subtitle:
+                          Text('Abonniert · Revision ${subscribed.revision}\n'
+                              '${Uri.parse(subscribed.origin).host}'),
+                      isThreeLine: true,
+                      trailing: const Tooltip(
+                        message: 'Schreibgeschütztes Abonnement',
+                        child: Icon(Icons.lock_outline),
+                      ),
+                      onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  SharedTeamPage(team: subscribed))),
+                    ),
+                  ),
               ],
             );
           },

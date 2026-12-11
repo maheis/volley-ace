@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/settings/app_settings.dart';
 import 'package:volleyace/src/settings/server_connection_client.dart';
@@ -164,6 +165,130 @@ void main() {
     expect(find.text('Veröffentlichen'), findsNothing);
     expect(find.text('Schreibzugang sichern'), findsNothing);
     expect(find.text('Aktualisieren'), findsOneWidget);
+  });
+
+  testWidgets(
+      'read access dialog shows ID, PIN and a reader-only QR on phone and desktop',
+      (tester) async {
+    final published = (await tester.runAsync(() => repository.publish(team)))!;
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final width in [320.0, 900.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.dark(),
+        home: TeamSharingPage(database: database, repository: repository),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Team-Aktionen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lesezugang anzeigen'));
+      await tester.pumpAndSettle();
+      expect(
+          tester
+              .widget<SelectableText>(
+                  find.byKey(const ValueKey('team-access-id')))
+              .data,
+          published.id);
+      expect(
+          tester
+              .widget<SelectableText>(
+                  find.byKey(const ValueKey('team-access-read-pin')))
+              .data,
+          server.readPIN);
+      final qr = tester
+          .widget<QrImageView>(find.byKey(const ValueKey('team-access-qr')));
+      final expectedAccess =
+          (await tester.runAsync(() => repository.accessBackup(published)))!;
+      final invitation = jsonDecode(expectedAccess) as Map<String, dynamic>;
+      expect(invitation['id'], published.id);
+      expect(invitation['readPin'], server.readPIN);
+      expect(invitation['server'], settings.serverUrl);
+      expect(invitation.containsKey('writeKey'), isFalse);
+      expect(expectedAccess.contains(server.writeKey!), isFalse);
+      final painter = tester
+          .widgetList<CustomPaint>(find.descendant(
+            of: find.byKey(const ValueKey('team-access-qr')),
+            matching: find.byType(CustomPaint),
+          ))
+          .map((widget) => widget.painter)
+          .whereType<QrPainter>()
+          .single;
+      final rendered = (await tester.runAsync(() async {
+        final actual = await painter.toImageData(256);
+        final expected = await QrPainter(
+                data: expectedAccess,
+                version: QrVersions.auto,
+                gapless: qr.gapless,
+                errorCorrectionLevel: qr.errorCorrectionLevel)
+            .toImageData(256);
+        return (actual!.buffer.asUint8List(), expected!.buffer.asUint8List());
+      }))!;
+      expect(rendered.$1, orderedEquals(rendered.$2));
+      expect(qr.backgroundColor, Colors.white);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Schließen'));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets(
+      'subscriptions appear beside local teams and update live without merging IDs',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase =
+          await databaseFactoryMemory.openDatabase('main-team-list-reader');
+      await TeamsRepository(readerDatabase)
+          .save([team.copyWith(name: 'Mein lokales Team')]);
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      final subscribed = await reader.subscribe(published.id, server.readPIN!);
+      return (readerDatabase, reader, subscribed);
+    });
+    final (readerDatabase, reader, subscribed) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester
+        .pumpWidget(MaterialApp(home: TeamsPage(database: readerDatabase)));
+    await tester.pumpAndSettle();
+    expect(find.text('Mein lokales Team'), findsOneWidget);
+    expect(find.text('Lokales Team'), findsOneWidget);
+    expect(find.text('Noch keine Teams angelegt.'), findsNothing);
+    expect(find.byTooltip('Schreibgeschütztes Abonnement'), findsOneWidget);
+    await tester
+        .tap(find.byKey(ValueKey('subscribed-team-${subscribed.recordKey}')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SharedTeamPage), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Team löschen'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final updated = (await tester.runAsync(() async {
+      final observed = TeamSharingRepository.watchCache(readerDatabase)
+          .firstWhere((entries) =>
+              entries.any((entry) => entry.name == 'Aktualisiertes Abonnement'))
+          .timeout(const Duration(seconds: 5));
+      await repository
+          .publish(team.copyWith(name: 'Aktualisiertes Abonnement'));
+      final refreshed = await reader.refresh(subscribed);
+      await observed;
+      return refreshed;
+    }))!;
+    await tester.pumpAndSettle();
+    expect(find.text('Aktualisiertes Abonnement'), findsOneWidget);
+    expect(find.text('Mein lokales Team'), findsOneWidget);
+    await tester.runAsync(() async {
+      final observed = TeamSharingRepository.watchCache(readerDatabase)
+          .firstWhere((entries) => entries.isEmpty)
+          .timeout(const Duration(seconds: 5));
+      await reader.remove(updated);
+      await observed;
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Aktualisiertes Abonnement'), findsNothing);
+    expect(find.text('Mein lokales Team'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   test('interrupted first upload retains keys and retries the same publication',

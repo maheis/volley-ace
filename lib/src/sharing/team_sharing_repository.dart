@@ -99,9 +99,17 @@ class TeamSharingRepository {
   final TeamKeyStore _keys;
   final ServerConnectionClient _client;
 
-  Future<List<CloudTeam>> load() async => (await _store.find(database))
-      .map((row) => CloudTeam.fromJson(row.value))
-      .toList();
+  Future<List<CloudTeam>> load() => loadCached(database);
+
+  static Future<List<CloudTeam>> loadCached(Database database) async =>
+      (await _store.find(database))
+          .map((row) => CloudTeam.fromJson(row.value))
+          .toList();
+
+  static Stream<List<CloudTeam>> watchCache(Database database) => _store
+      .query()
+      .onSnapshots(database)
+      .map((rows) => rows.map((row) => CloudTeam.fromJson(row.value)).toList());
 
   String _origin() {
     try {

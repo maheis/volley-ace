@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sembast/sembast.dart';
 
 import '../settings/settings_repository.dart';
@@ -240,7 +243,9 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
     await _perform(() async {
       final access =
           await _repository!.accessBackup(entry, includeWriteKey: write);
+      final fields = jsonDecode(access) as Map<String, dynamic>;
       if (!mounted) return;
+      setState(() => _busy = false);
       await showDialog<void>(
           context: context,
           builder: (context) => AlertDialog(
@@ -257,7 +262,52 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                                 'Sicher aufbewahren. Nicht an lesende Abonnenten weitergeben.'
                             : 'Vertraulich: Der Lesezugang gilt für den gesamten veröffentlichten Teamstand.'),
                         const SizedBox(height: 16),
-                        SelectableText(access),
+                        if (write)
+                          SelectableText(access)
+                        else ...[
+                          const Text('Team-ID'),
+                          Row(children: [
+                            Expanded(
+                                child: SelectableText(fields['id'] as String,
+                                    key: const ValueKey('team-access-id'))),
+                            IconButton(
+                                tooltip: 'Team-ID kopieren',
+                                icon: const Icon(Icons.copy_outlined),
+                                onPressed: () => Clipboard.setData(
+                                    ClipboardData(
+                                        text: fields['id'] as String))),
+                          ]),
+                          const SizedBox(height: 12),
+                          const Text('Lese-PIN'),
+                          Row(children: [
+                            Expanded(
+                                child: SelectableText(
+                                    fields['readPin'] as String,
+                                    key: const ValueKey(
+                                        'team-access-read-pin'))),
+                            IconButton(
+                                tooltip: 'Lese-PIN kopieren',
+                                icon: const Icon(Icons.copy_outlined),
+                                onPressed: () => Clipboard.setData(
+                                    ClipboardData(
+                                        text: fields['readPin'] as String))),
+                          ]),
+                          const SizedBox(height: 16),
+                          Center(
+                              child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 260),
+                            child: AspectRatio(
+                              aspectRatio: 1,
+                              child: QrImageView(
+                                key: const ValueKey('team-access-qr'),
+                                data: access,
+                                backgroundColor: Colors.white,
+                                padding: const EdgeInsets.all(20),
+                                semanticsLabel: 'Team-Lesezugang als QR-Code',
+                              ),
+                            ),
+                          )),
+                        ],
                       ],
                     ))),
                 actions: [

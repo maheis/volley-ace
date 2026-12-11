@@ -36,3 +36,5 @@ The Linux updater directly uses these packages (their license texts are also inc
 - `archive`: MIT, https://pub.dev/packages/archive/license
 - `package_info_plus`: BSD-3-Clause, https://pub.dev/packages/package_info_plus/license
 - `pub_semver`: BSD-3-Clause, https://pub.dev/packages/pub_semver/license
+
+Team access QR codes use `qr_flutter` (BSD-3-Clause), https://pub.dev/packages/qr_flutter/license. Its license text is included in Flutter's bundled license registry.

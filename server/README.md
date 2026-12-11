@@ -58,9 +58,11 @@ curl -H 'Authorization: Bearer DEINE_SERVER_PIN' http://127.0.0.1:8443/api/v1/st
 Lade genau das Archiv für die Zielarchitektur aus dem Release herunter. `uname -m` zeigt die lokale Architektur an: `x86_64` entspricht `amd64`, `aarch64` entspricht `arm64`. Beispiel für `amd64`:
 
 ```bash
-tar -xzf volleyace-server-linux-amd64.tar.gz
+tar -xzf volleyace-server-linux-*.tar.gz
 cd volleyace-server
 sudo ./install.sh
+cd ..
+rm -r volleyace-server*
 ```
 
 Für einen ARM64-Server im ersten Befehl stattdessen `volleyace-server-linux-arm64.tar.gz` verwenden. Das Release-Paket enthält das fertige Binary; Go wird dafür nicht benötigt. Der Installer braucht Root-Rechte und `systemd`.
