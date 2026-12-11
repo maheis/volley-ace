@@ -1,9 +1,43 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/backup/app_backup_service.dart';
 import 'package:volleyace/src/teams/teams_page.dart';
+import 'package:volleyace/src/teams/players_page.dart';
 
 void main() {
+  testWidgets(
+      'person directory distinguishes local and global IDs and searches global IDs',
+      (tester) async {
+    final database =
+        await databaseFactoryMemory.openDatabase('global-person-ui');
+    addTearDown(database.close);
+    await tester.runAsync(() => PeopleRepository(database).save(const [
+          LocalPerson(
+              id: 1, memberNumber: 1, name: 'Lokale Person', isPlayer: true),
+          LocalPerson(
+              id: 2,
+              memberNumber: 2,
+              name: 'Globale Person',
+              isPlayer: true,
+              globalId:
+                  GlobalPersonId(serverId: 'server-instance-1', value: 'AB')),
+        ]));
+    await tester.pumpWidget(MaterialApp(home: PlayersPage(database: database)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ID 1 · Lokal'), findsOneWidget);
+    expect(find.textContaining('ID 2 · Global AB'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('players-filter')), 'AB');
+    await tester.pumpAndSettle();
+    expect(find.text('Lokale Person'), findsNothing);
+    await tester.tap(find.text('Globale Person'));
+    await tester.pumpAndSettle();
+    expect(find.text('Globale Personen-ID: AB'), findsOneWidget);
+    expect(find.text('Server-ID: server-instance-1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   test('legacy person keeps its numeric ID and has no global identity', () {
     final person = LocalPerson.fromJson({
       'id': 42,
@@ -26,6 +60,8 @@ void main() {
       expect(() => LocalPerson.fromJson({'id': 1, 'globalId': value}),
           throwsFormatException);
     }
+    expect(() => LocalPerson.fromJson({'id': 1, 'registrationId': 'invalid'}),
+        throwsFormatException);
   });
 
   test('server-scoped identity survives edits, storage and full export',

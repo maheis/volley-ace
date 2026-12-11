@@ -172,8 +172,138 @@ class TeamSharingRepository {
     });
   }
 
+  Future<GlobalPersonId> _readPersonReference(
+      Map<String, dynamic> response) async {
+    final reference = GlobalPersonId.fromJson(response);
+    if (reference == null ||
+        !RegExp(r'^[a-f0-9]{32}$').hasMatch(reference.serverId)) {
+      throw const FormatException('Ungültige Personenkennung vom Server.');
+    }
+    return reference;
+  }
+
+  Future<GlobalPersonId> lookupPerson(String value) async {
+    final normalized = value.trim().toUpperCase();
+    if (!RegExp(r'^[A-Z]{1,14}$').hasMatch(normalized)) {
+      throw const FormatException(
+          'Bitte eine gültige globale Personen-ID eingeben.');
+    }
+    final response = await _request('GET', '/api/v1/people/$normalized');
+    final reference = await _readPersonReference(response);
+    if (reference.value != normalized) {
+      throw const FormatException(
+          'Die Serverantwort enthält eine andere Personen-ID.');
+    }
+    return reference;
+  }
+
+  Future<void> assignPerson(int localId, GlobalPersonId identity) async {
+    await database.transaction((transaction) async {
+      final peopleRepository = PeopleRepository(database);
+      final people = await peopleRepository.load(client: transaction);
+      final index = people.indexWhere((person) => person.id == localId);
+      if (index < 0) {
+        throw const FormatException(
+            'Die lokale Person wurde zwischenzeitlich entfernt.');
+      }
+      final existing = people[index].globalId;
+      if (existing != null &&
+          (existing.serverId != identity.serverId ||
+              existing.value != identity.value)) {
+        throw const FormatException(
+            'Diese Person besitzt bereits eine andere globale ID.');
+      }
+      if (people.any((person) =>
+          person.id != localId &&
+          person.globalId?.serverId == identity.serverId &&
+          person.globalId?.value == identity.value)) {
+        throw const FormatException(
+            'Diese globale ID ist bereits einer anderen lokalen Person zugeordnet.');
+      }
+      people[index] = people[index].copyWith(globalId: identity);
+      await peopleRepository.save(people, client: transaction);
+    });
+  }
+
+  Future<String> _registrationId(int localId) async =>
+      database.transaction((transaction) async {
+        final repository = PeopleRepository(database);
+        final people = await repository.load(client: transaction);
+        final index = people.indexWhere((person) => person.id == localId);
+        if (index < 0) {
+          throw const FormatException(
+              'Die lokale Person wurde zwischenzeitlich entfernt.');
+        }
+        final existing = people[index].registrationId;
+        if (existing != null) {
+          if (people.any((person) =>
+              person.id != localId && person.registrationId == existing)) {
+            throw const FormatException(
+                'Mehrere lokale Personen verwenden dieselbe Registrierungskennung.');
+          }
+          return existing;
+        }
+        final random = Random.secure();
+        final value = List.generate(16,
+                (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
+            .join();
+        if (people.any((person) => person.registrationId == value)) {
+          throw const FormatException(
+              'Die Registrierungskennung ist bereits vergeben. Bitte erneut versuchen.');
+        }
+        people[index] = people[index].copyWith(registrationId: value);
+        await repository.save(people, client: transaction);
+        return value;
+      });
+
+  Future<void> _registerTeamPeople(Team team) async {
+    final members = [
+      ...team.players.map((member) => member.personId),
+      ...team.coaches.map((member) => member.personId)
+    ];
+    if (members.any((id) => id == null || id <= 0)) {
+      throw const FormatException(
+          'Spieler und Trainer müssen vor dem Teilen mit einer lokalen Person verknüpft sein.');
+    }
+    final peopleRepository = PeopleRepository(database);
+    final people = await peopleRepository.load();
+    final byId = {for (final person in people) person.id: person};
+    final originKey = sha256.convert(utf8.encode(_origin())).toString();
+    for (final localId in members.whereType<int>().toSet()) {
+      final person = byId[localId];
+      if (person == null) {
+        throw const FormatException(
+            'Ein verknüpfter Spieler oder Trainer wurde nicht gefunden.');
+      }
+      final GlobalPersonId identity;
+      if (person.globalId != null) {
+        identity = await lookupPerson(person.globalId!.value);
+        if (identity.serverId != person.globalId!.serverId) {
+          throw const ServerRequestException(
+              'Die globale Personen-ID gehört zu einem anderen Server.');
+        }
+      } else {
+        final registrationId = await _registrationId(localId);
+        final storageKey =
+            'volleyace.person.$originKey.$registrationId.registration';
+        var token = await _keys.read(storageKey);
+        if (token == null) {
+          final random = Random.secure();
+          token = List.generate(32,
+                  (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
+              .join();
+          await _keys.write(storageKey, token);
+        }
+        final response =
+            await _request('POST', '/api/v1/people', payload: {'token': token});
+        identity = await _readPersonReference(response);
+      }
+      await assignPerson(localId, identity);
+    }
+  }
+
   Future<CloudTeam> publish(Team localTeam, {CloudTeam? existing}) async {
-    final payload = await TeamPublication.build(database, localTeam);
+    await TeamPublication.build(database, localTeam);
     final origin = _origin();
     var entry = existing;
     if (entry == null) {
@@ -195,6 +325,8 @@ class TeamSharingRepository {
       throw const ServerRequestException(
           'Die Serveradresse stimmt nicht mit der Veröffentlichung überein.');
     }
+    await _registerTeamPeople(localTeam);
+    final payload = await TeamPublication.build(database, localTeam);
     if (entry == null) {
       final random = Random.secure();
       final id = List.generate(

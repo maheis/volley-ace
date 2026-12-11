@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +16,7 @@ type statusResponse struct {
 }
 
 func NewHandler(encodedPIN string) http.Handler {
-	return newHandler(encodedPIN, nil)
+	return newHandler(encodedPIN, nil, nil)
 }
 
 func NewHandlerWithSharing(encodedPIN, directory string) (http.Handler, error) {
@@ -23,14 +24,21 @@ func NewHandlerWithSharing(encodedPIN, directory string) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return newHandler(encodedPIN, store), nil
+	registry, err := openPersonRegistry(filepath.Join(directory, ".person-registry"))
+	if err != nil {
+		return nil, err
+	}
+	return newHandler(encodedPIN, store, registry), nil
 }
 
-func newHandler(encodedPIN string, store *publicationStore) http.Handler {
+func newHandler(encodedPIN string, store *publicationStore, registry *personRegistry) http.Handler {
 	limiter := newIPLockout()
 	mux := http.NewServeMux()
 	if store != nil {
 		store.register(mux)
+	}
+	if registry != nil {
+		registry.registerRoutes(mux)
 	}
 	mux.HandleFunc("GET /api/v1/status", func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "application/json")

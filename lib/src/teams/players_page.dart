@@ -3,13 +3,20 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:sembast/sembast.dart';
 
+import '../settings/settings_repository.dart';
+import '../sharing/team_sharing_repository.dart';
 import 'teams_page.dart';
 
 class PlayersPage extends StatefulWidget {
-  const PlayersPage({super.key, required this.database, this.initialPersonId});
+  const PlayersPage(
+      {super.key,
+      required this.database,
+      this.initialPersonId,
+      this.sharingRepository});
 
   final Database database;
   final int? initialPersonId;
+  final TeamSharingRepository? sharingRepository;
 
   @override
   State<PlayersPage> createState() => _PlayersPageState();
@@ -191,6 +198,81 @@ class _PlayersPageState extends State<PlayersPage> {
     if (mounted) await _load();
   }
 
+  Future<void> _linkGlobalId() async {
+    if (_saving || _person == null || _person!.id == 0) return;
+    if (_hasUnsavedChanges) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Bitte zuerst die Änderungen an der Person speichern.'),
+      ));
+      return;
+    }
+    var value = '';
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Globale Personen-ID zuordnen'),
+        content: TextField(
+          key: const ValueKey('global-person-id-input'),
+          textCapitalization: TextCapitalization.characters,
+          autocorrect: false,
+          onChanged: (text) => value = text,
+          decoration: const InputDecoration(
+              labelText: 'Personen-ID', hintText: 'z. B. AB'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Abbrechen')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, value),
+              child: const Text('Prüfen')),
+        ],
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final sharing = widget.sharingRepository ??
+          TeamSharingRepository(widget.database,
+              settings: await SettingsRepository(widget.database).load());
+      final reference = await sharing.lookupPerson(selected);
+      if (!mounted) return;
+      final approved = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+                title: const Text('Person zuordnen?'),
+                content: Text(
+                    '„${_person!.visibleName}“ wird mit der globalen Personen-ID '
+                    '${reference.value} auf Server ${reference.serverId} verknüpft. '
+                    'Bitte prüfe, ob die ID zur richtigen Person gehört.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Abbrechen')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Zuordnen')),
+                ],
+              ));
+      if (approved != true || !mounted) return;
+      final id = _person!.id;
+      await sharing.assignPerson(id, reference);
+      final people = await _repository.load();
+      if (!mounted) return;
+      setState(
+          () => _setPerson(people.firstWhere((person) => person.id == id)));
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Zuordnung fehlgeschlagen: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _linkTeam() async {
     final person = _person!;
     final linkedIds = _linkedTeams(person).map((team) => team.id).toSet();
@@ -247,7 +329,7 @@ class _PlayersPageState extends State<PlayersPage> {
         .where((token) => token.isNotEmpty);
     final visible = _people.where((person) {
       final text =
-          '${person.id} ${person.name} ${person.visibleName} ${_linkedTeams(person).map((team) => team.name).join(' ')}'
+          '${person.id} ${person.globalId?.value ?? ''} ${person.name} ${person.visibleName} ${_linkedTeams(person).map((team) => team.name).join(' ')}'
               .toLowerCase();
       return tokens.every(text.contains);
     }).toList();
@@ -313,7 +395,7 @@ class _PlayersPageState extends State<PlayersPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '$roles · ID ${person.id}${person.birthDate == null ? '' : ' · ${_date(person.birthDate!)}'}${person.visibleName == person.name ? '' : ' · ${person.name}'}',
+                              '$roles · ID ${person.id}${person.globalId == null ? ' · Lokal' : ' · Global ${person.globalId!.value}'}${person.birthDate == null ? '' : ' · ${_date(person.birthDate!)}'}${person.visibleName == person.name ? '' : ' · ${person.name}'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -343,6 +425,20 @@ class _PlayersPageState extends State<PlayersPage> {
       child: ListView(padding: const EdgeInsets.all(16), children: [
         if (person.id != 0) ...[
           Text('ID ${person.id}'),
+          if (person.globalId == null)
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Nur lokal'),
+              TextButton.icon(
+                key: const ValueKey('link-global-person-id'),
+                onPressed: _saving ? null : _linkGlobalId,
+                icon: const Icon(Icons.link),
+                label: const Text('Globale ID zuordnen'),
+              ),
+            ])
+          else ...[
+            Text('Globale Personen-ID: ${person.globalId!.value}'),
+            SelectableText('Server-ID: ${person.globalId!.serverId}'),
+          ],
           const SizedBox(height: 12)
         ],
         if (person.id == 0) ...[

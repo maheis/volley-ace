@@ -118,3 +118,20 @@ func TestPersonRegistryRejectsInvalidAndCorruptedState(t *testing.T) {
 		t.Fatal("duplicate identities accepted")
 	}
 }
+
+func TestPersonRegistryDoesNotReinitializeMissingState(t *testing.T) {
+	directory := filepath.Join(t.TempDir(), "people")
+	registry, err := openPersonRegistry(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.register(bytes.Repeat([]byte{0x42}, 32)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(directory, "registry.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openPersonRegistry(directory); err == nil {
+		t.Fatal("missing registry was silently reinitialized")
+	}
+}

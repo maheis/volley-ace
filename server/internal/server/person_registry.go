@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -40,7 +41,13 @@ type personRegistry struct {
 }
 
 func openPersonRegistry(directory string) (*personRegistry, error) {
-	if err := os.MkdirAll(directory, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(directory), 0o700); err != nil {
+		return nil, err
+	}
+	created := false
+	if err := os.Mkdir(directory, 0o700); err == nil {
+		created = true
+	} else if !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
 	info, err := os.Lstat(directory)
@@ -54,6 +61,9 @@ func openPersonRegistry(directory string) (*personRegistry, error) {
 	path := filepath.Join(directory, "registry.json")
 	info, err = os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
+		if !created {
+			return nil, errors.New("person registry is missing from existing directory; restore it from backup")
+		}
 		identifier := make([]byte, 16)
 		if _, err := rand.Read(identifier); err != nil {
 			return nil, err
@@ -171,4 +181,56 @@ func (registry *personRegistry) register(token []byte) (personReference, error) 
 	registry.state = next
 	value, err := formatPersonID(next.LastIssued)
 	return personReference{ServerID: next.ServerID, Value: value}, err
+}
+
+func (registry *personRegistry) lookup(value string) (personReference, bool) {
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	if registry.failed || len(value) == 0 || len(value) > 14 {
+		return personReference{}, false
+	}
+	for _, number := range registry.state.Entries {
+		id, err := formatPersonID(number)
+		if err == nil && id == value {
+			return personReference{ServerID: registry.state.ServerID, Value: id}, true
+		}
+	}
+	return personReference{}, false
+}
+
+func (registry *personRegistry) registerRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v1/people", func(writer http.ResponseWriter, request *http.Request) {
+		var input struct {
+			Token string `json:"token"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(writer, request.Body, 4096))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil {
+			writeError(writer, http.StatusBadRequest, "invalid registration")
+			return
+		}
+		if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+			writeError(writer, http.StatusBadRequest, "invalid registration")
+			return
+		}
+		token, err := hex.DecodeString(input.Token)
+		if err != nil || len(token) != 32 {
+			writeError(writer, http.StatusBadRequest, "invalid registration")
+			return
+		}
+		reference, err := registry.register(token)
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, "cannot register person")
+			return
+		}
+		writeJSON(writer, http.StatusOK, reference)
+	})
+	mux.HandleFunc("GET /api/v1/people/{id}", func(writer http.ResponseWriter, request *http.Request) {
+		reference, ok := registry.lookup(request.PathValue("id"))
+		if !ok {
+			writeError(writer, http.StatusNotFound, "person not found")
+			return
+		}
+		writeJSON(writer, http.StatusOK, reference)
+	})
 }

@@ -73,6 +73,7 @@ class TeamPublication {
       'people': {
         'people': publicationRecords(bundle['people'], 'people')
             .where((person) => personIds.contains(person['id']))
+            .map((person) => person..remove('registrationId'))
             .toList()
       },
     };

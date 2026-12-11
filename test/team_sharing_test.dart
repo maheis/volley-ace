@@ -12,6 +12,7 @@ import 'package:volleyace/src/sharing/team_sharing_repository.dart';
 import 'package:volleyace/src/sharing/team_sharing_page.dart';
 import 'package:volleyace/src/sharing/shared_team_page.dart';
 import 'package:volleyace/src/teams/teams_page.dart';
+import 'package:volleyace/src/teams/players_page.dart';
 import 'package:volleyace/src/app.dart';
 import 'package:volleyace/src/settings/settings_controller.dart';
 import 'package:volleyace/src/settings/settings_repository.dart';
@@ -37,7 +38,10 @@ class MemoryTeamServer extends ServerConnectionClient {
   String? readPIN;
   String? writeKey;
   bool loseCreateResponse = false;
+  bool losePersonResponse = false;
   final methods = <String>[];
+  final people = <String, String>{};
+  static const serverID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
   @override
   Future<Map<String, dynamic>?> requestJson(
@@ -48,6 +52,23 @@ class MemoryTeamServer extends ServerConnectionClient {
       Map<String, String> headers = const {},
       Map<String, dynamic>? payload}) async {
     methods.add(method);
+    if (path == '/api/v1/people' && method == 'POST') {
+      final token = payload!['token'] as String;
+      final id = people.putIfAbsent(
+          token, () => String.fromCharCode(65 + people.length));
+      if (losePersonResponse) {
+        losePersonResponse = false;
+        throw const ServerRequestException('Verbindung unterbrochen');
+      }
+      return {'serverId': serverID, 'value': id};
+    }
+    if (path.startsWith('/api/v1/people/') && method == 'GET') {
+      final id = path.substring('/api/v1/people/'.length);
+      if (!people.containsValue(id)) {
+        throw const ServerRequestException('Fehlt', statusCode: 404);
+      }
+      return {'serverId': serverID, 'value': id};
+    }
     if (method == 'POST') {
       stored ??= {
         'id': headers['X-Team-ID'],
@@ -124,6 +145,155 @@ void main() {
     expect(updated.id, result.id);
     expect(updated.revision, 2);
     expect(server.methods, ['POST', 'PUT']);
+  });
+
+  test(
+      'publication registers both players and coaches once and includes their global IDs',
+      () async {
+    final peopleRepository = PeopleRepository(database);
+    await peopleRepository.save(const [
+      LocalPerson(id: 1, memberNumber: 1, name: 'Spieler', isPlayer: true),
+      LocalPerson(id: 2, memberNumber: 2, name: 'Trainer', isCoach: true),
+    ]);
+    const roster = Team(id: 1, name: 'Team', players: [
+      TeamPlayer(
+          id: 1,
+          name: 'Spieler',
+          number: 7,
+          birthDate: null,
+          position: '',
+          profile: '',
+          personId: 1),
+    ], coaches: [
+      TeamCoach(
+          id: 2,
+          name: 'Trainer',
+          birthDate: null,
+          position: '',
+          profile: '',
+          personId: 2),
+    ]);
+    final first = await repository.publish(roster);
+    final people = await peopleRepository.load();
+    expect(people.map((person) => person.globalId?.value), ['A', 'B']);
+    expect(people.map((person) => person.globalId?.serverId),
+        [MemoryTeamServer.serverID, MemoryTeamServer.serverID]);
+    final payloadPeople = (first.payload['people'] as Map)['people'] as List;
+    expect(
+        payloadPeople
+            .every((person) => !(person as Map).containsKey('registrationId')),
+        isTrue);
+    expect(payloadPeople.map((person) => (person as Map)['globalId']), [
+      {'serverId': MemoryTeamServer.serverID, 'value': 'A'},
+      {'serverId': MemoryTeamServer.serverID, 'value': 'B'},
+    ]);
+    await repository.publish(roster);
+    expect(server.people, hasLength(2));
+    expect(server.methods.where((method) => method == 'POST'), hasLength(3));
+  });
+
+  test(
+      'a lost registration response retries without creating another global person',
+      () async {
+    const roster = Team(id: 1, name: 'Team', players: [
+      TeamPlayer(
+          id: 1,
+          name: 'A',
+          number: 7,
+          birthDate: null,
+          position: '',
+          profile: '',
+          personId: 1),
+    ], coaches: []);
+    final peopleRepository = PeopleRepository(database);
+    await peopleRepository.save(const [
+      LocalPerson(id: 1, memberNumber: 1, name: 'A', isPlayer: true),
+    ]);
+    server.losePersonResponse = true;
+    await expectLater(
+        repository.publish(roster), throwsA(isA<ServerRequestException>()));
+    expect(server.stored, isNull);
+    expect(server.people, hasLength(1));
+    expect((await peopleRepository.load()).single.globalId, isNull);
+    await repository.publish(roster);
+    expect(server.people, hasLength(1));
+    expect((await peopleRepository.load()).single.globalId?.value, 'A');
+  });
+
+  test('manual global identity assignment refuses duplicate local matches',
+      () async {
+    await PeopleRepository(database).save(const [
+      LocalPerson(id: 1, memberNumber: 1, name: 'Spieler', isPlayer: true),
+      LocalPerson(id: 2, memberNumber: 2, name: 'Trainer', isCoach: true),
+    ]);
+    server.people['token'] = 'A';
+    final identity = await repository.lookupPerson('a');
+    await repository.assignPerson(1, identity);
+    await expectLater(
+        repository.assignPerson(2, identity), throwsFormatException);
+    expect((await PeopleRepository(database).load())[1].globalId, isNull);
+  });
+
+  test('reused local numeric ID never reuses a deleted persons global ID',
+      () async {
+    const roster = Team(id: 1, name: 'Team', players: [
+      TeamPlayer(
+          id: 1,
+          name: 'A',
+          number: 7,
+          birthDate: null,
+          position: '',
+          profile: '',
+          personId: 1),
+    ], coaches: []);
+    final peopleRepository = PeopleRepository(database);
+    await peopleRepository.save(const [
+      LocalPerson(id: 1, memberNumber: 1, name: 'A', isPlayer: true),
+    ]);
+    await repository.publish(roster);
+    expect((await peopleRepository.load()).single.globalId?.value, 'A');
+    await peopleRepository.save(const [
+      LocalPerson(id: 1, memberNumber: 2, name: 'Neue Person', isPlayer: true),
+    ]);
+    await repository.publish(roster);
+    expect((await peopleRepository.load()).single.globalId?.value, 'B');
+  });
+
+  testWidgets('a trainer links an existing global ID only after confirmation',
+      (tester) async {
+    server.people['registered'] = 'A';
+    await tester.runAsync(() => PeopleRepository(database).save(const [
+          LocalPerson(id: 1, memberNumber: 1, name: 'Trainer', isCoach: true),
+        ]));
+    await tester.pumpWidget(MaterialApp(
+        home: PlayersPage(
+            database: database,
+            initialPersonId: 1,
+            sharingRepository: repository)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('link-global-person-id')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('global-person-id-input')), 'a');
+    await tester.tap(find.text('Prüfen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Person zuordnen?'), findsOneWidget);
+    expect(
+        (await tester.runAsync(() => PeopleRepository(database).load()))!
+            .single
+            .globalId,
+        isNull);
+    await tester.tap(find.text('Zuordnen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Globale Personen-ID: A'), findsOneWidget);
+    expect(
+        (await tester.runAsync(() => PeopleRepository(database).load()))!
+            .single
+            .globalId
+            ?.value,
+        'A');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
   });
 
   testWidgets(

@@ -47,6 +47,7 @@ class LocalPerson {
     this.isPlayer = false,
     this.isCoach = false,
     this.globalId,
+    this.registrationId,
   });
 
   final int id;
@@ -59,6 +60,15 @@ class LocalPerson {
   final bool isPlayer;
   final bool isCoach;
   final GlobalPersonId? globalId;
+  final String? registrationId;
+
+  static String? _readRegistrationId(Object? value) {
+    if (value == null) return null;
+    if (value is! String || !RegExp(r'^[a-f0-9]{32}$').hasMatch(value)) {
+      throw const FormatException('Ungültige lokale Personenregistrierung.');
+    }
+    return value;
+  }
 
   LocalPerson copyWith({
     String? name,
@@ -70,6 +80,7 @@ class LocalPerson {
     bool? isCoach,
     GlobalPersonId? globalId,
     bool clearGlobalId = false,
+    String? registrationId,
   }) =>
       LocalPerson(
         id: id,
@@ -80,6 +91,7 @@ class LocalPerson {
         isPlayer: isPlayer ?? this.isPlayer,
         isCoach: isCoach ?? this.isCoach,
         globalId: clearGlobalId ? null : globalId ?? this.globalId,
+        registrationId: registrationId ?? this.registrationId,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -91,6 +103,7 @@ class LocalPerson {
         'isPlayer': isPlayer,
         'isCoach': isCoach,
         if (globalId != null) 'globalId': globalId!.toJson(),
+        if (registrationId != null) 'registrationId': registrationId,
       };
 
   static LocalPerson fromJson(Map<String, dynamic> data) => LocalPerson(
@@ -109,6 +122,7 @@ class LocalPerson {
         isPlayer: data['isPlayer'] == true,
         isCoach: data['isCoach'] == true,
         globalId: GlobalPersonId.fromJson(data['globalId']),
+        registrationId: _readRegistrationId(data['registrationId']),
       );
 }
 
@@ -272,7 +286,8 @@ class PeopleRepository {
                 birthDate: person.birthDate,
                 isPlayer: person.isPlayer,
                 isCoach: person.isCoach,
-                globalId: person.globalId)
+                globalId: person.globalId,
+                registrationId: person.registrationId)
             : person.copyWith(name: person.name.trim());
         final index = people.indexWhere((entry) => entry.id == saved.id);
         if (index == -1) {
