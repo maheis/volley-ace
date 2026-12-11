@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sembast/sembast.dart';
@@ -237,52 +238,55 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                                 'Sicher aufbewahren. Nicht an lesende Abonnenten weitergeben.'
                             : 'Vertraulich: Der Lesezugang gilt für den gesamten veröffentlichten Teamstand.'),
                         const SizedBox(height: 16),
-                        if (write)
-                          SelectableText(access)
-                        else ...[
-                          const Text('Team-ID'),
-                          Row(children: [
-                            Expanded(
-                                child: SelectableText(fields['id'] as String,
-                                    key: const ValueKey('team-access-id'))),
-                            IconButton(
-                                tooltip: 'Team-ID kopieren',
-                                icon: const Icon(Icons.copy_outlined),
-                                onPressed: () => Clipboard.setData(
-                                    ClipboardData(
-                                        text: fields['id'] as String))),
-                          ]),
-                          const SizedBox(height: 12),
-                          const Text('Lese-PIN'),
-                          Row(children: [
-                            Expanded(
-                                child: SelectableText(
-                                    fields['readPin'] as String,
-                                    key: const ValueKey(
-                                        'team-access-read-pin'))),
-                            IconButton(
-                                tooltip: 'Lese-PIN kopieren',
-                                icon: const Icon(Icons.copy_outlined),
-                                onPressed: () => Clipboard.setData(
-                                    ClipboardData(
-                                        text: fields['readPin'] as String))),
-                          ]),
-                          const SizedBox(height: 16),
-                          Center(
-                              child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 260),
-                            child: AspectRatio(
-                              aspectRatio: 1,
-                              child: QrImageView(
-                                key: const ValueKey('team-access-qr'),
-                                data: access,
-                                backgroundColor: Colors.white,
-                                padding: const EdgeInsets.all(20),
-                                semanticsLabel: 'Team-Lesezugang als QR-Code',
-                              ),
+                        const Text('Team-ID'),
+                        Row(children: [
+                          Expanded(
+                              child: SelectableText(fields['id'] as String,
+                                  key: const ValueKey('team-access-id'))),
+                          IconButton(
+                              tooltip: 'Team-ID kopieren',
+                              icon: const Icon(Icons.copy_outlined),
+                              onPressed: () => Clipboard.setData(
+                                  ClipboardData(text: fields['id'] as String))),
+                        ]),
+                        const SizedBox(height: 12),
+                        Text(write
+                            ? 'Schreibschlüssel (Master-PIN)'
+                            : 'Lese-PIN'),
+                        Row(children: [
+                          Expanded(
+                              child: SelectableText(
+                                  fields[write ? 'writeKey' : 'readPin']
+                                      as String,
+                                  key: ValueKey(write
+                                      ? 'team-access-write-key'
+                                      : 'team-access-read-pin'))),
+                          IconButton(
+                              tooltip: write
+                                  ? 'Schreibschlüssel kopieren'
+                                  : 'Lese-PIN kopieren',
+                              icon: const Icon(Icons.copy_outlined),
+                              onPressed: () => Clipboard.setData(ClipboardData(
+                                  text: fields[write ? 'writeKey' : 'readPin']
+                                      as String))),
+                        ]),
+                        const SizedBox(height: 16),
+                        Center(
+                            child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 260),
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: QrImageView(
+                              key: const ValueKey('team-access-qr'),
+                              data: access,
+                              backgroundColor: Colors.white,
+                              padding: const EdgeInsets.all(20),
+                              semanticsLabel: write
+                                  ? 'Vertraulicher Team-Schreibzugang als QR-Code'
+                                  : 'Team-Lesezugang als QR-Code',
                             ),
-                          )),
-                        ],
+                          ),
+                        )),
                       ],
                     ))),
                 actions: [
@@ -394,7 +398,7 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                                     tooltip: 'Lesezugriff anzeigen',
                                     onPressed:
                                         _busy ? null : () => _access(entry),
-                                    icon: const Icon(Icons.qr_code),
+                                    icon: const Icon(CupertinoIcons.eyeglasses),
                                   ),
                                 if (entry.owner)
                                   IconButton(

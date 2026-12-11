@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:image/image.dart' as image;
 import 'package:sembast/sembast_memory.dart';
@@ -392,27 +393,72 @@ void main() {
   testWidgets('published team cards expose read and write access directly',
       (tester) async {
     final published = (await tester.runAsync(() => repository.publish(team)))!;
-    await tester.pumpWidget(MaterialApp(
-        home: TeamSharingPage(database: database, repository: repository)));
-    await tester.pumpAndSettle();
-    await tester
-        .tap(find.byKey(ValueKey('show-read-access-${published.recordKey}')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('team-access-qr')), findsOneWidget);
-    await tester.tap(find.text('Schließen'));
-    await tester.pumpAndSettle();
-    await tester
-        .tap(find.byKey(ValueKey('show-write-access-${published.recordKey}')));
-    await tester.pumpAndSettle();
-    expect(find.text('Schreibzugang sichern'), findsOneWidget);
-    expect(find.byKey(const ValueKey('team-access-qr')), findsNothing);
-    final backups = tester
-        .widgetList<SelectableText>(find.byType(SelectableText))
-        .map((widget) => widget.data)
-        .whereType<String>();
-    expect(backups.any((value) => value.contains(server.writeKey!)), isTrue);
-    await tester.tap(find.text('Schließen'));
-    await tester.pumpAndSettle();
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final width in [320.0, 900.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 800));
+      await tester.pumpWidget(MaterialApp(
+          home: TeamSharingPage(database: database, repository: repository)));
+      await tester.pumpAndSettle();
+      final readButton = tester.widget<IconButton>(
+          find.byKey(ValueKey('show-read-access-${published.recordKey}')));
+      expect((readButton.icon as Icon).icon, CupertinoIcons.eyeglasses);
+      await tester
+          .tap(find.byKey(ValueKey('show-read-access-${published.recordKey}')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('team-access-qr')), findsOneWidget);
+      await tester.tap(find.text('Schließen'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+          find.byKey(ValueKey('show-write-access-${published.recordKey}')));
+      await tester.pumpAndSettle();
+      expect(find.text('Schreibzugang sichern'), findsOneWidget);
+      expect(find.byKey(const ValueKey('team-access-qr')), findsOneWidget);
+      expect(
+          tester
+              .widget<SelectableText>(
+                  find.byKey(const ValueKey('team-access-write-key')))
+              .data,
+          server.writeKey);
+      expect(
+          tester
+              .widget<SelectableText>(
+                  find.byKey(const ValueKey('team-access-id')))
+              .data,
+          published.id);
+      final backups = tester
+          .widgetList<SelectableText>(find.byType(SelectableText))
+          .map((widget) => widget.data)
+          .whereType<String>();
+      expect(backups.any((value) => value.contains(server.writeKey!)), isTrue);
+      final painter = tester
+          .widgetList<CustomPaint>(find.descendant(
+            of: find.byKey(const ValueKey('team-access-qr')),
+            matching: find.byType(CustomPaint),
+          ))
+          .map((widget) => widget.painter)
+          .whereType<QrPainter>()
+          .single;
+      final decoded = (await tester.runAsync(() async {
+        final rendered = (await painter.toImageData(512))!;
+        final qrImage = image.decodePng(rendered.buffer.asUint8List())!;
+        final canvas = image.Image(width: 640, height: 640);
+        image.fill(canvas, color: image.ColorRgb8(255, 255, 255));
+        image.compositeImage(canvas, qrImage, dstX: 64, dstY: 64);
+        return jsonDecode(TeamQrInput.decodeImage(image.encodePng(canvas)))
+            as Map<String, dynamic>;
+      }))!;
+      expect(decoded['id'], published.id);
+      expect(decoded['writeKey'], server.writeKey);
+      expect(decoded['readPin'], server.readPIN);
+      expect(decoded.containsKey('serverPin'), isFalse);
+      expect(
+          () => TeamReadAccess.parse(jsonEncode(decoded),
+              serverUrl: settings.serverUrl),
+          throwsFormatException);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Schließen'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('home Cloud entry opens shared team management', (tester) async {
