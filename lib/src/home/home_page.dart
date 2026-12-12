@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:sembast/sembast.dart';
@@ -39,6 +39,7 @@ class HomePage extends StatefulWidget {
     required this.onOpenScoreboard,
     required this.onOpenMatchStats,
     required this.onOpenTeams,
+    this.onOpenCloud,
     this.onOpenPlayers,
     required this.onOpenTactics,
     required this.onOpenTraining,
@@ -53,6 +54,7 @@ class HomePage extends StatefulWidget {
   final VoidCallback onOpenScoreboard;
   final Future<void> Function() onOpenMatchStats;
   final VoidCallback onOpenTeams;
+  final VoidCallback? onOpenCloud;
   final VoidCallback? onOpenPlayers;
   final VoidCallback onOpenTactics;
   final Future<void> Function() onOpenTraining;
@@ -288,10 +290,11 @@ class _HomePageState extends State<HomePage> with WindowListener {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 95,
-        leadingWidth: 100,
+        leadingWidth: MediaQuery.sizeOf(context).width < 600 ? 56 : 100,
         leading: Padding(
-          padding:
-              const EdgeInsets.only(left: 16, top: 16, right: 4, bottom: 4),
+          padding: MediaQuery.sizeOf(context).width < 600
+              ? const EdgeInsets.all(8)
+              : const EdgeInsets.only(left: 16, top: 16, right: 4, bottom: 4),
           child: SvgPicture.asset(
             'assets/icons/white_transparent_icon.svg',
             width: 75,
@@ -304,6 +307,13 @@ class _HomePageState extends State<HomePage> with WindowListener {
         ),
         title: const Text('VolleyAce'),
         actions: [
+          if (widget.onOpenCloud != null)
+            IconButton(
+              key: const ValueKey('main-header-cloud'),
+              tooltip: 'Cloud',
+              onPressed: widget.onOpenCloud,
+              icon: const Icon(Icons.cloud_outlined),
+            ),
           IconButton(
             key: const ValueKey('export-full-backup'),
             tooltip: 'Komplettbackup exportieren',

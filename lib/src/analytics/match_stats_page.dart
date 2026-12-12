@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:sembast/sembast.dart';
 
@@ -11,6 +11,7 @@ import '../scoreboard/rotation_state.dart';
 import '../teams/teams_page.dart';
 import '../scoreboard/rotation_setup_page.dart';
 import '../theme/app_palette.dart';
+import '../sharing/cloud_readonly.dart';
 
 class MatchPlayer {
   const MatchPlayer({
@@ -2161,6 +2162,10 @@ class MatchStatsRepository {
   }
 
   Future<void> save(MatchStatsState state) async {
+    final old = await load();
+    for (final match in <MatchGame>{...old.matches, ...state.matches}) {
+      await CloudReadonlyGuard.assertEditable(_database, 'matches', match.id);
+    }
     await _store.record(_recordKey).put(_database, state.toJson());
   }
 }

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sembast/sembast.dart';
 
 import '../teams/teams_page.dart';
@@ -1086,7 +1086,7 @@ class _RotationSetupPageState extends State<RotationSetupPage> {
   Widget _playerToken(int side, RotationPlayer player) {
     final label = _playerLabel(player);
     return Draggable<RotationPlayer>(
-      key: ValueKey('rotation-bank-player-${side}-${player.id}'),
+      key: ValueKey('rotation-bank-player-$side-${player.id}'),
       data: player,
       feedback: Material(
         color: Colors.transparent,

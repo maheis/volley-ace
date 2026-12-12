@@ -2,13 +2,40 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sembast/sembast.dart';
 
 import '../analytics/match_stats_page.dart';
 import '../backup/app_backup_service.dart';
 import '../theme/app_palette.dart';
+import '../sharing/team_sharing_page.dart';
+import '../sharing/cloud_readonly.dart';
+import '../sharing/cloud_projection.dart';
 import 'players_page.dart';
+
+class GlobalPersonId {
+  const GlobalPersonId({required this.serverId, required this.value});
+
+  final String serverId;
+  final String value;
+
+  Map<String, dynamic> toJson() => {'serverId': serverId, 'value': value};
+
+  static GlobalPersonId? fromJson(Object? data) {
+    if (data == null) return null;
+    if (data is! Map ||
+        data['serverId'] is! String ||
+        (data['serverId'] as String).isEmpty ||
+        data['value'] is! String ||
+        !RegExp(r'^[A-Z]+$').hasMatch(data['value'] as String)) {
+      throw const FormatException('Ungültige globale Personenkennung.');
+    }
+    return GlobalPersonId(
+      serverId: data['serverId'] as String,
+      value: data['value'] as String,
+    );
+  }
+}
 
 class LocalPerson {
   const LocalPerson({
@@ -19,6 +46,8 @@ class LocalPerson {
     this.birthDate,
     this.isPlayer = false,
     this.isCoach = false,
+    this.globalId,
+    this.registrationId,
   });
 
   final int id;
@@ -30,6 +59,16 @@ class LocalPerson {
   final DateTime? birthDate;
   final bool isPlayer;
   final bool isCoach;
+  final GlobalPersonId? globalId;
+  final String? registrationId;
+
+  static String? _readRegistrationId(Object? value) {
+    if (value == null) return null;
+    if (value is! String || !RegExp(r'^[a-f0-9]{32}$').hasMatch(value)) {
+      throw const FormatException('Ungültige lokale Personenregistrierung.');
+    }
+    return value;
+  }
 
   LocalPerson copyWith({
     String? name,
@@ -39,6 +78,9 @@ class LocalPerson {
     bool clearBirthDate = false,
     bool? isPlayer,
     bool? isCoach,
+    GlobalPersonId? globalId,
+    bool clearGlobalId = false,
+    String? registrationId,
   }) =>
       LocalPerson(
         id: id,
@@ -48,6 +90,8 @@ class LocalPerson {
         birthDate: clearBirthDate ? null : birthDate ?? this.birthDate,
         isPlayer: isPlayer ?? this.isPlayer,
         isCoach: isCoach ?? this.isCoach,
+        globalId: clearGlobalId ? null : globalId ?? this.globalId,
+        registrationId: registrationId ?? this.registrationId,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -58,6 +102,8 @@ class LocalPerson {
         'birthDateMillis': birthDate?.millisecondsSinceEpoch,
         'isPlayer': isPlayer,
         'isCoach': isCoach,
+        if (globalId != null) 'globalId': globalId!.toJson(),
+        if (registrationId != null) 'registrationId': registrationId,
       };
 
   static LocalPerson fromJson(Map<String, dynamic> data) => LocalPerson(
@@ -75,6 +121,8 @@ class LocalPerson {
             : null,
         isPlayer: data['isPlayer'] == true,
         isCoach: data['isCoach'] == true,
+        globalId: GlobalPersonId.fromJson(data['globalId']),
+        registrationId: _readRegistrationId(data['registrationId']),
       );
 }
 
@@ -99,13 +147,27 @@ class PeopleRepository {
         : <LocalPerson>[];
   }
 
-  Future<void> save(List<LocalPerson> people, {DatabaseClient? client}) =>
-      _store.record(_recordKey).put(
-        client ?? _database,
-        <String, dynamic>{
-          'people': people.map((person) => person.toJson()).toList(),
-        },
-      );
+  Future<void> save(List<LocalPerson> people, {DatabaseClient? client}) async {
+    if (client == null) {
+      final oldData = await _store.record(_recordKey).get(_database);
+      final oldPeople = oldData?['people'] is List
+          ? (oldData!['people'] as List)
+              .whereType<Map>()
+              .map((item) =>
+                  LocalPerson.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+          : <LocalPerson>[];
+      for (final person in <LocalPerson>{...oldPeople, ...people}) {
+        await CloudReadonlyGuard.assertEditable(_database, 'people', person.id);
+      }
+    }
+    await _store.record(_recordKey).put(
+      client ?? _database,
+      <String, dynamic>{
+        'people': people.map((person) => person.toJson()).toList(),
+      },
+    );
+  }
 
   Future<({List<LocalPerson> people, List<Team> teams})> loadDirectory() =>
       _database.transaction((transaction) async {
@@ -237,7 +299,9 @@ class PeopleRepository {
                 displayName: person.displayName,
                 birthDate: person.birthDate,
                 isPlayer: person.isPlayer,
-                isCoach: person.isCoach)
+                isCoach: person.isCoach,
+                globalId: person.globalId,
+                registrationId: person.registrationId)
             : person.copyWith(name: person.name.trim());
         final index = people.indexWhere((entry) => entry.id == saved.id);
         if (index == -1) {
@@ -579,13 +643,52 @@ class TeamsRepository {
         : <Team>[];
   }
 
-  Future<void> save(List<Team> teams, {DatabaseClient? client}) =>
-      _store.record(_recordKey).put(
-        client ?? _database,
-        <String, dynamic>{
-          'teams': teams.map((team) => team.toJson()).toList(),
-        },
-      );
+  Future<void> save(List<Team> teams, {DatabaseClient? client}) async {
+    if (client == null) {
+      final oldData = await _store.record(_recordKey).get(_database);
+      final oldTeams = oldData?['teams'] is List
+          ? (oldData!['teams'] as List)
+              .whereType<Map>()
+              .map((item) => Team.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+          : <Team>[];
+      final addedLocalTeam = teams
+          .any((team) => !oldTeams.any((oldTeam) => oldTeam.id == team.id));
+      var localTeamChanged = false;
+      var readonlyTeamChanged = false;
+      var readonlyTeamPresent = false;
+      for (final team in oldTeams) {
+        final updated =
+            teams.where((candidate) => candidate.id == team.id).firstOrNull;
+        final changed = updated == null ||
+            updated.toJson().toString() != team.toJson().toString();
+        final readOnly =
+            await CloudReadonlyGuard.isReadOnly(_database, 'teams', team.id);
+        if (readOnly) {
+          readonlyTeamPresent = true;
+          if (changed) readonlyTeamChanged = true;
+        } else if (changed) {
+          localTeamChanged = true;
+        }
+      }
+      if (readonlyTeamChanged) {
+        for (final team in oldTeams) {
+          await CloudReadonlyGuard.assertEditable(_database, 'teams', team.id);
+        }
+      }
+      if (!addedLocalTeam && !localTeamChanged && readonlyTeamPresent) {
+        for (final team in oldTeams) {
+          await CloudReadonlyGuard.assertEditable(_database, 'teams', team.id);
+        }
+      }
+    }
+    await _store.record(_recordKey).put(
+      client ?? _database,
+      <String, dynamic>{
+        'teams': teams.map((team) => team.toJson()).toList(),
+      },
+    );
+  }
 }
 
 class TeamsPage extends StatefulWidget {
@@ -608,6 +711,7 @@ class _TeamsPageState extends State<TeamsPage> {
   late final PeopleRepository _peopleRepository =
       PeopleRepository(widget.database);
   final List<Team> _teams = <Team>[];
+  StreamSubscription<void>? _projectionSubscription;
   final List<LocalPerson> _people = <LocalPerson>[];
   static final StoreRef<String, Map<String, dynamic>> _matchStatsStore =
       StoreRef<String, Map<String, dynamic>>('analytics');
@@ -639,6 +743,7 @@ class _TeamsPageState extends State<TeamsPage> {
   int? _selectedCoachId;
   int _nextTeamId = 1;
   bool _isLoaded = false;
+  Future<void> _persistQueue = Future<void>.value();
   bool _initialRouteApplied = false;
 
   static const List<String> _leagues = <String>[
@@ -658,11 +763,14 @@ class _TeamsPageState extends State<TeamsPage> {
   @override
   void initState() {
     super.initState();
+    _projectionSubscription = CloudProjectionRepository.watch(widget.database)
+        .listen((_) => unawaited(_load()));
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    unawaited(_projectionSubscription?.cancel());
     _teamNameController.dispose();
     _teamProfileController.dispose();
     _playerNameController.dispose();
@@ -724,7 +832,11 @@ class _TeamsPageState extends State<TeamsPage> {
     }
   }
 
-  Future<void> _persist() => _repository.save(_teams);
+  Future<void> _persist() {
+    final teams = List<Team>.from(_teams);
+    _persistQueue = _persistQueue.then((_) => _repository.save(teams));
+    return _persistQueue;
+  }
 
   Future<LocalPerson> _getOrCreatePerson(
     String name, {
@@ -846,7 +958,7 @@ class _TeamsPageState extends State<TeamsPage> {
         _activeSection = 'coach-stats';
       });
 
-  void _createTeam() {
+  Future<void> _createTeam() async {
     final team = Team(
       id: _nextTeamId++,
       name: '',
@@ -854,16 +966,29 @@ class _TeamsPageState extends State<TeamsPage> {
       coaches: const <TeamCoach>[],
     );
     _teams.add(team);
-    unawaited(_persist());
+    await _persist();
+    if (!mounted) return;
     _openTeam(team, section: 'info');
   }
 
-  void _replaceTeam(Team updated) {
+  Future<void> _replaceTeam(Team updated) async {
+    try {
+      await CloudReadonlyGuard.assertEditable(
+          widget.database, 'teams', updated.id);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.')),
+        );
+      }
+      return;
+    }
     setState(() {
       final index = _teams.indexWhere((team) => team.id == updated.id);
       _teams[index] = updated;
     });
-    unawaited(_persist());
+    await _persist();
   }
 
   Future<void> _removePlayer(Team team, TeamPlayer player) async {
@@ -916,7 +1041,19 @@ class _TeamsPageState extends State<TeamsPage> {
     }
   }
 
+  Future<bool> _teamIsReadOnly(Team team) =>
+      CloudReadonlyGuard.isReadOnly(widget.database, 'teams', team.id);
+
   Future<void> _deleteTeam(Team team) async {
+    if (await _teamIsReadOnly(team)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -945,7 +1082,7 @@ class _TeamsPageState extends State<TeamsPage> {
       _selectedTeamId = null;
       _activeSection = null;
     });
-    unawaited(_persist());
+    await _persist();
   }
 
   void _clearPlayerForm() {
@@ -1153,6 +1290,14 @@ class _TeamsPageState extends State<TeamsPage> {
           title: const Text('Teams'),
           actions: [
             IconButton(
+              tooltip: 'Teams teilen und abonnieren',
+              icon: const Icon(Icons.cloud_outlined),
+              onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) =>
+                          TeamSharingPage(database: widget.database))),
+            ),
+            IconButton(
               key: const ValueKey('import-single-team'),
               tooltip: 'Einzelnes Team importieren',
               icon: const Icon(Icons.upload_outlined),
@@ -1182,17 +1327,43 @@ class _TeamsPageState extends State<TeamsPage> {
                           child: Text('Noch keine Teams angelegt.')))
                 else
                   for (final team in _teams)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        leading: _buildTeamIcon(context, team),
-                        title: Text(
-                            team.name.isEmpty ? 'Unbenanntes Team' : team.name),
-                        subtitle: Text(
-                            '${team.players.length} Spieler • ${team.coaches.length} Trainer'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openTeam(team),
-                      ),
+                    FutureBuilder<bool>(
+                      future: CloudReadonlyGuard.isReadOnly(
+                          widget.database, 'teams', team.id),
+                      builder: (context, snapshot) {
+                        final readOnly = snapshot.data == true;
+                        return Card(
+                          color: readOnly
+                              ? Theme.of(context)
+                                  .disabledColor
+                                  .withValues(alpha: 0.08)
+                              : null,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: ListTile(
+                            leading: _buildTeamIcon(context, team),
+                            title: Text(team.name.isEmpty
+                                ? 'Unbenanntes Team'
+                                : team.name),
+                            subtitle: Text(
+                                '${team.players.length} Spieler • ${team.coaches.length} Trainer'),
+                            trailing: FutureBuilder<bool>(
+                              future: CloudReadonlyGuard.isReadOnly(
+                                  widget.database, 'teams', team.id),
+                              builder: (context, snapshot) {
+                                if (snapshot.data == true) {
+                                  return const Tooltip(
+                                    message:
+                                        'Schreibgeschütztes Cloud-Abonnement',
+                                    child: Icon(Icons.lock_outline),
+                                  );
+                                }
+                                return const Icon(Icons.chevron_right);
+                              },
+                            ),
+                            onTap: () => _openTeam(team),
+                          ),
+                        );
+                      },
                     ),
               ],
             );
@@ -1261,11 +1432,30 @@ class _TeamsPageState extends State<TeamsPage> {
                     )),
             const SizedBox(height: 12),
             _DetailTile(
+                title: 'Team in der Cloud veröffentlichen',
+                subtitle: 'Teamstand und Lesezugänge verwalten',
+                icon: Icons.cloud_upload_outlined,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => TeamSharingPage(
+                          database: widget.database, initialTeamId: team.id),
+                    ))),
+            const SizedBox(height: 12),
+            _DetailTile(
                 title: 'Team löschen',
                 subtitle: 'Team und Mitglieder unwiderruflich entfernen',
                 icon: Icons.delete_outline,
                 color: const Color(0xFFFFB74D),
-                onTap: () => _deleteTeam(team)),
+                onTap: () async {
+                  if (await _teamIsReadOnly(team)) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content:
+                          Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+                    ));
+                    return;
+                  }
+                  await _deleteTeam(team);
+                }),
           ],
         ),
       );

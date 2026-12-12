@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sembast/sembast.dart';
 
 import '../backup/app_backup_service.dart';
 import 'training_page.dart';
 import 'training_exercises_page.dart';
+import '../sharing/cloud_readonly.dart';
 
 class TrainingPlan {
   const TrainingPlan({
@@ -92,12 +93,26 @@ class _TrainingPlansPageState extends State<TrainingPlansPage> {
     });
   }
 
-  Future<void> _save() => _store.record(_recordKey).put(
-        widget.database,
-        <String, dynamic>{
-          'plans': _plans.map((plan) => plan.toJson()).toList(),
-        },
-      );
+  Future<void> _save() async {
+    final data = await _store.record(_recordKey).get(widget.database);
+    final oldPlans = data?['plans'] is List
+        ? (data!['plans'] as List)
+            .whereType<Map>()
+            .map((item) =>
+                TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
+            .toList()
+        : <TrainingPlan>[];
+    for (final plan in <TrainingPlan>{...oldPlans, ..._plans}) {
+      await CloudReadonlyGuard.assertEditable(
+          widget.database, 'plans', plan.id);
+    }
+    await _store.record(_recordKey).put(
+      widget.database,
+      <String, dynamic>{
+        'plans': _plans.map((plan) => plan.toJson()).toList(),
+      },
+    );
+  }
 
   Future<void> _createPlan() async {
     final plan = const TrainingPlan(
@@ -144,7 +159,19 @@ class _TrainingPlansPageState extends State<TrainingPlansPage> {
     if (mounted) await _openEditor(copy);
   }
 
+  Future<bool> _planIsReadOnly(TrainingPlan plan) =>
+      CloudReadonlyGuard.isReadOnly(widget.database, 'plans', plan.id);
+
   Future<void> _deletePlan(TrainingPlan plan) async {
+    if (await _planIsReadOnly(plan)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -347,7 +374,20 @@ class _TrainingPlansPageState extends State<TrainingPlansPage> {
                                   IconButton(
                                     tooltip: 'Trainingsplan löschen',
                                     icon: const Icon(Icons.delete_outline),
-                                    onPressed: () => _deletePlan(plan),
+                                    onPressed: () async {
+                                      if (await _planIsReadOnly(plan)) {
+                                        if (!mounted) return;
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(const SnackBar(
+                                            content: Text(
+                                                'Dieses Cloud-Abonnement ist schreibgeschützt.'),
+                                          ));
+                                        }
+                                        return;
+                                      }
+                                      await _deletePlan(plan);
+                                    },
                                   ),
                                 ],
                                 const Icon(Icons.chevron_right),

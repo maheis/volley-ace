@@ -1,7 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
 import 'package:sembast/sembast.dart';
 
 import 'home/home_page.dart';
@@ -19,6 +22,8 @@ import 'training/training_exercises_page.dart';
 import 'training/training_menu_page.dart';
 import 'training/training_plans_page.dart';
 import 'theme/app_palette.dart';
+import 'updates/linux_update_gate.dart';
+import 'sharing/team_sharing_page.dart';
 
 class VolleyAceApp extends StatelessWidget {
   const VolleyAceApp({
@@ -26,11 +31,13 @@ class VolleyAceApp extends StatelessWidget {
     required this.settingsController,
     required this.database,
     this.initialVaceContent,
+    this.checkForUpdates = false,
   });
 
   final SettingsController settingsController;
   final Database database;
   final Uint8List? initialVaceContent;
+  final bool checkForUpdates;
 
   @override
   Widget build(BuildContext context) {
@@ -72,27 +79,38 @@ class VolleyAceApp extends StatelessWidget {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: Builder(
-            builder: (homeContext) => HomePage(
-              database: database,
-              initialVaceContent: initialVaceContent,
-              onOpenSettings: () => _openSettings(homeContext, settings),
-              onOpenArcade: () => _openArcade(homeContext),
-              onOpenScoreboard: () => _openScoreboard(homeContext),
-              onOpenMatchStats: () => _openMatchStats(homeContext),
-              onOpenTeams: () => _openTeams(homeContext),
-              onOpenPlayers: () => _openPlayers(homeContext),
-              onOpenTactics: () => _openTactics(homeContext),
-              onOpenTraining: () => _openTrainingMenu(homeContext),
-              onOpenTrainingSession: (session) =>
-                  _openTrainingSession(homeContext, session),
-              onOpenMatchSession: (match) =>
-                  _openMatchSession(homeContext, match.id),
+          home: LinuxUpdateGate(
+            enabled: checkForUpdates,
+            preview: settings.preview,
+            child: Builder(
+              builder: (homeContext) => HomePage(
+                database: database,
+                initialVaceContent: initialVaceContent,
+                onOpenSettings: () => _openSettings(homeContext, settings),
+                onOpenArcade: () => _openArcade(homeContext),
+                onOpenScoreboard: () => _openScoreboard(homeContext),
+                onOpenMatchStats: () => _openMatchStats(homeContext),
+                onOpenTeams: () => _openTeams(homeContext),
+                onOpenCloud: () => _openCloud(homeContext),
+                onOpenPlayers: () => _openPlayers(homeContext),
+                onOpenTactics: () => _openTactics(homeContext),
+                onOpenTraining: () => _openTrainingMenu(homeContext),
+                onOpenTrainingSession: (session) =>
+                    _openTrainingSession(homeContext, session),
+                onOpenMatchSession: (match) =>
+                    _openMatchSession(homeContext, match.id),
+              ),
             ),
           ),
         );
       },
     );
+  }
+
+  Future<void> _openCloud(BuildContext context) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+      builder: (_) => TeamSharingPage(database: database),
+    ));
   }
 
   Future<void> _openScoreboard(BuildContext context) async {
@@ -296,7 +314,7 @@ class VolleyAceApp extends StatelessWidget {
   Future<void> _openSettings(BuildContext context, AppSettings current) async {
     final result = await Navigator.of(context).push<AppSettings>(
       MaterialPageRoute<AppSettings>(
-        builder: (_) => SettingsPage(initial: current),
+        builder: (_) => SettingsPage(initial: current, database: database),
       ),
     );
 

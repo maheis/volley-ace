@@ -307,9 +307,26 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] bei horizontalem Scrollen in der Statistikansicht die punktewertungsbaum stehen lassen und nur die spieler scrollen
 - [x] punkte und fehler in eine tabelle, damit man sie zusammen scrollen kann
 - [x] gesamt teilen button raus nach hauptscreen
-- [ ] einfacher online restserver (konfigurierbarer port) zum Teilen. dieser soll einfach nur die json-files entgegennehmen. und einen code zum abholengenerieren (buchstaben/zahlenkonmmnation) beim teilen wir ein code generiert (qr)
-- [ ] in den einstellungen soll ein online server angegeben werden können zum teilen
-- [ ] 
+- [x] cloud-sync
+  - [x] teamid zu kompliziert,vereinfachen oder teamnamen als alias?
+- [x] automatisches update
+
+## Teams in der Cloud teilen
+
+Stufe 1 unterstützt manuelle Teamveröffentlichungen durch einen Trainer und getrennte, schreibgeschützte Abonnements für weitere Trainer. Zuerst unter **Einstellungen → Cloud** Serveradresse und Server-PIN speichern und die Verbindung prüfen. Es werden sowohl eine aktuelle App als auch ein Server mit den Team-Endpunkten benötigt.
+
+Der Eintrag **Cloud** im Hauptfenster öffnet die Veröffentlichungen und Abonnements. Derselbe Bereich ist über das Wolkensymbol unter **Teams**, die Cloud-Einstellungen und das Teamdetail erreichbar. Auf jeder geteilten Teamkachel gibt es **Lesezugriff anzeigen** als Brillen-Icon; nur der veröffentlichende Trainer sieht zusätzlich **Schreibzugriff anzeigen** als Schlüssel-Icon.
+
+1. **Team veröffentlichen:** Lokales Team auswählen und die Freigabe bestätigen. Übertragen werden Kader, zugeordnete Spiele einschließlich Verlauf und Statistiken, Trainings mit Teilnahme und Kommentaren sowie die zugehörigen Pläne, Übungen und eingebetteten Taktiken. Der Serverbetreiber kann die Inhalte lesen; es gibt keine Ende-zu-Ende-Verschlüsselung.
+2. **Lesezugriff anzeigen:** Das Fenster zeigt Team-ID und achtstellige Lese-PIN einzeln kopierbar sowie einen QR-Code mit Team-ID, Lese-PIN, Serveradresse und Formatversion. Der QR-Code enthält weder Schreibschlüssel noch Server-PIN. Den Zugang vertraulich an die anderen Trainer weitergeben. Diese richten dieselbe Serververbindung ein und wählen **Team abonnieren**. Im Verknüpfen-Dialog ist die manuelle Eingabe oder optional das Einlesen des QR-Codes möglich: unter Android per Kamera oder Bilddatei, unter Linux und Windows per Bilddatei. Ein Scan füllt nur die Felder; erst **Abonnieren** lädt den Teamstand. Codes für andere Server oder mit Schreibschlüssel werden abgewiesen. Alternativ lässt sich ein gesicherter Zugang über **Team-Zugang wiederherstellen** einlesen.
+3. **Aktualisieren:** Abonnenten laden den neuesten Stand ausdrücklich. Abonnierte Teams erscheinen direkt neben den eigenen Teams in der normalen Teamliste, mit Schloss und Kennzeichnung als Abonnement. Beim Öffnen bleibt die Ansicht schreibgeschützt. Die Liste übernimmt Änderungen und entfernte Abonnements automatisch aus dem lokalen Cache. Die Daten bleiben offline lesbar und werden trotz der gemeinsamen Liste nicht mit eigenen Teams oder Personen zusammengeführt.
+4. **Schreibzugang sichern:** Das Fenster zeigt Team-ID und Schreibschlüssel (Master-PIN) einzeln kopierbar sowie einen eigenen QR-Code. Dieser enthält zusätzlich zum Lesezugang den Schreibschlüssel und erlaubt Änderungen und Löschung. Nur vertraulich sichern, niemals als Leseeinladung weitergeben. Der normale Verknüpfen-Dialog akzeptiert ihn absichtlich nicht; Schreibzugänge werden ausdrücklich über **Team-Zugang wiederherstellen** übernommen. Ohne gesicherten Zugang oder den ursprünglichen Keyring ist kein Wiedererlangen der Schreibrechte vorgesehen. Die Server-PIN allein ersetzt ihn nicht. Beim Wiederherstellen wird noch kein lokales Team überschrieben; vor erneutem Veröffentlichen muss ein passendes lokales Team ausgewählt werden.
+
+Lese- und Schreibzugänge liegen im sicheren Gerätespeicher und nicht in der normalen App-Datenbank oder im Komplettbackup. Eine abgebrochene Erstveröffentlichung kann mit denselben lokal gesicherten Zugängen wiederholt werden. Veraltete Veröffentlichungen werden mit einem Konflikthinweis abgewiesen; dann zuerst den Serverstand aktualisieren.
+
+Globale Einstellungen, Startseiten-, Arcade- und unabhängige Taktiktafeldaten werden nicht veröffentlicht. Gemeinsame Trainings mehrerer Teams und nicht eindeutig zugeordnete Spiele werden in dieser ersten Umsetzung vor dem Upload abgewiesen, statt fremde Daten mitzuteilen. Die Leseansicht zeigt die enthaltenen Daten und einfache Spielauswertungen, nicht alle interaktiven Analysewerkzeuge der lokalen Spielverwaltung. Mehrere schreibende Trainer, Spielerrückmeldungen, automatische Synchronisierung und persönliche Spielerakten gehören zu späteren Stufen.
+
+**Veröffentlichung beenden** löscht den Serverstand, nicht die ursprünglichen lokalen Daten. **Abonnement entfernen** löscht nur den lokalen Cloud-Cache und die Zugänge. Bereits heruntergeladene oder exportierte Kopien auf anderen Geräten lassen sich nicht zurückrufen.
 
 ## Linux-Installation
 
@@ -320,6 +337,16 @@ bash ./install-client.sh
 ```
 
 Der Installer benoetigt Bash und `rsync`, aber weder Root-Rechte noch ein Flutter-SDK. Er installiert das fertige Bundle nach `~/.local/share/volleyace` und bietet Startmenue- und Desktop-Verknuepfungen an. Der Desktop-Ordner wird ueber `xdg-user-dir` ermittelt, falls verfuegbar. Bei Updates wird nach Bestaetigung die bisherige Installation unter einem eindeutigen `.bak.*`-Namen gesichert. Nutzerdaten bleiben unveraendert.
+
+### Automatische Linux-Updates
+
+Beim Start auf Linux x64 fragt die App die Releases von `maheis/volley-ace` auf GitHub ab. Eine neuere Version mit passendem Linux-Paket und SHA-256-Digest wird zur Installation angeboten. Ohne Verbindung oder bei einem GitHub-Fehler startet die App normal weiter. Pre-Releases werden nur mit aktivierter Checkbox **Preview** in den Einstellungen angeboten; die Option ist standardmaessig ausgeschaltet und gilt bei der naechsten Startpruefung. Es gibt keine automatischen Downgrades.
+
+Nach Zustimmung wird das Paket heruntergeladen, anhand des von GitHub gelieferten SHA-256-Digests geprueft und ohne Ausfuehrung heruntergeladener Installationsskripte entpackt. Die Installation erfolgt benutzerlokal unter `~/.local/share/volleyace`, ohne Administratorrechte oder Passwortdialog. Benoetigt werden nur Bash und die ueblichen GNU-Kommandozeilenwerkzeuge; `sudo`, `zenity` und `kdialog` werden nicht verwendet.
+
+Das bisherige benutzerlokale Bundle bleibt als `~/.local/share/volleyace.bak.*` erhalten. Schlaegt das Ersetzen fehl, wird es automatisch wiederhergestellt. Startmenue- und vorhandene Desktop-Verknuepfungen werden auf die neue Installation umgestellt. Eine eventuell vorhandene alte Installation unter `/opt/volleyace` wird nicht veraendert. Team-, Spiel- und Trainingsdaten werden nicht ersetzt. Nach erfolgreicher Installation bietet die App einen Neustart an. Alte App-Versionen ohne diesen Updater muessen einmal manuell auf ein Release mit Updater aktualisiert werden. Release-Tags muessen semantische Versionen sein, zum Beispiel `v0.7.0` oder `v0.8.0-beta.1`.
+
+Unter Linux benoetigt die optionale Serververbindung einen laufenden Secret Service/Keyring (zum Beispiel GNOME Keyring oder KWallet), um die Server-PIN sicher zu speichern. Linux-Entwicklungsbuilds benoetigen zusätzlich `libsecret-1-dev`.
 
 Aus dem Quellcode zuerst das Linux-Bundle bauen und dann installieren:
 

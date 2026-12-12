@@ -30,3 +30,17 @@ This project includes third-party fonts. The project name, logos, icons, artwork
 ## Flutter and Dart Dependencies
 
 Flutter and Dart package dependencies are listed in `pubspec.yaml` and `pubspec.lock`. Their licenses are provided by their respective packages and upstream projects.
+
+The Linux updater directly uses these packages (their license texts are also included in Flutter's bundled license registry):
+
+- `archive`: MIT, https://pub.dev/packages/archive/license
+- `package_info_plus`: BSD-3-Clause, https://pub.dev/packages/package_info_plus/license
+- `pub_semver`: BSD-3-Clause, https://pub.dev/packages/pub_semver/license
+
+Team access QR codes use `qr_flutter` (BSD-3-Clause), https://pub.dev/packages/qr_flutter/license. Its license text is included in Flutter's bundled license registry.
+
+Optional QR input uses these packages; their license texts are included in Flutter's bundled license registry:
+
+- `mobile_scanner`: BSD-3-Clause, https://pub.dev/packages/mobile_scanner/license
+- `zxing2`: BSD-3-Clause, https://pub.dev/packages/zxing2/license
+- `image`: MIT, https://pub.dev/packages/image/license

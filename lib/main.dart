@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'src/app.dart';
@@ -31,6 +31,7 @@ Future<void> main() async {
       settingsController: settingsController,
       database: database,
       initialVaceContent: initialVaceContent,
+      checkForUpdates: Platform.isLinux,
     ),
   );
 }

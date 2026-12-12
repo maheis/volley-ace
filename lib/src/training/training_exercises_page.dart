@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sembast/sembast.dart';
 
 import '../backup/app_backup_service.dart';
 import '../tactics/tactics_page.dart';
 import 'training_page.dart';
+import '../sharing/cloud_readonly.dart';
 
 class TrainingExercisesPage extends StatefulWidget {
   const TrainingExercisesPage({super.key, required this.database});
@@ -72,6 +73,18 @@ class _TrainingExercisesPageState extends State<TrainingExercisesPage> {
   }
 
   Future<void> _save() async {
+    final data = await _store.record(_recordKey).get(widget.database);
+    final oldExercises = data?['exercises'] is List
+        ? (data!['exercises'] as List)
+            .whereType<Map>()
+            .map((item) =>
+                TrainingExercise.fromJson(Map<String, dynamic>.from(item)))
+            .toList()
+        : <TrainingExercise>[];
+    for (final exercise in <TrainingExercise>{...oldExercises, ..._exercises}) {
+      await CloudReadonlyGuard.assertEditable(
+          widget.database, 'exercises', exercise.id);
+    }
     await _store.record(_recordKey).put(widget.database, <String, dynamic>{
       'exercises': _exercises.map((exercise) => exercise.toJson()).toList(),
     });
@@ -117,7 +130,19 @@ class _TrainingExercisesPageState extends State<TrainingExercisesPage> {
     unawaited(_save());
   }
 
+  Future<bool> _exerciseIsReadOnly(TrainingExercise exercise) =>
+      CloudReadonlyGuard.isReadOnly(widget.database, 'exercises', exercise.id);
+
   Future<void> _deleteExercise(TrainingExercise exercise) async {
+    if (await _exerciseIsReadOnly(exercise)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -286,12 +311,29 @@ class _TrainingExercisesPageState extends State<TrainingExercisesPage> {
                   const Center(child: Text('Keine Übungen gefunden.'))
                 else
                   for (final exercise in _visibleExercises)
-                    _ExerciseListTile(
-                      exercise: exercise,
-                      onEdit: () => _editExercise(exercise),
-                      onShare: () => _shareExercise(exercise),
-                      onCopy: () => _copyExercise(exercise),
-                      onDelete: () => _deleteExercise(exercise),
+                    FutureBuilder<bool>(
+                      future: _exerciseIsReadOnly(exercise),
+                      builder: (context, snapshot) {
+                        final readOnly = snapshot.data == true;
+                        return _ExerciseListTile(
+                          exercise: exercise,
+                          readOnly: readOnly,
+                          onShare: () => _shareExercise(exercise),
+                          onCopy: () => _copyExercise(exercise),
+                          onEdit: readOnly
+                              ? () => ScaffoldMessenger.of(context)
+                                  .showSnackBar(const SnackBar(
+                                      content: Text(
+                                          'Dieses Cloud-Abonnement ist schreibgeschützt.')))
+                              : () => _editExercise(exercise),
+                          onDelete: readOnly
+                              ? () => ScaffoldMessenger.of(context)
+                                  .showSnackBar(const SnackBar(
+                                      content: Text(
+                                          'Dieses Cloud-Abonnement ist schreibgeschützt.')))
+                              : () => _deleteExercise(exercise),
+                        );
+                      },
                     ),
               ],
             ),
@@ -306,6 +348,7 @@ class _ExerciseListTile extends StatelessWidget {
     required this.onShare,
     required this.onCopy,
     required this.onDelete,
+    this.readOnly = false,
   });
 
   final TrainingExercise exercise;
@@ -313,6 +356,7 @@ class _ExerciseListTile extends StatelessWidget {
   final VoidCallback onShare;
   final VoidCallback onCopy;
   final VoidCallback onDelete;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -321,7 +365,8 @@ class _ExerciseListTile extends StatelessWidget {
         final compactActions = constraints.maxWidth < 1000;
         return Card(
           child: ListTile(
-            leading: const Icon(Icons.fitness_center_outlined),
+            leading: Icon(
+                readOnly ? Icons.lock_outline : Icons.fitness_center_outlined),
             title: Text(exercise.title),
             subtitle: Text(
               '${exercise.type} · ${exercise.duration}\n${exercise.goal}',
