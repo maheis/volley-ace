@@ -379,6 +379,10 @@ void main() {
       'read access dialog shows ID, PIN and a reader-only QR on phone and desktop',
       (tester) async {
     final published = (await tester.runAsync(() => repository.publish(team)))!;
+    await tester.runAsync(() async {
+      server.readPIN = '00123456';
+      await keys.write(published.keyName('read'), server.readPIN!);
+    });
     addTearDown(() => tester.binding.setSurfaceSize(null));
     for (final width in [320.0, 900.0]) {
       await tester.binding.setSurfaceSize(Size(width, 800));
@@ -410,13 +414,15 @@ void main() {
               .widget<SelectableText>(
                   find.byKey(const ValueKey('team-access-id')))
               .data,
-          published.id);
+          published.id
+              .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]} ')
+              .trim());
       expect(
           tester
               .widget<SelectableText>(
                   find.byKey(const ValueKey('team-access-read-pin')))
               .data,
-          server.readPIN);
+          '001 234 56');
       final qr = tester
           .widget<QrImageView>(find.byKey(const ValueKey('team-access-qr')));
       final expectedAccess =
@@ -592,6 +598,40 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets(
+      'grouped manual ID and PIN with leading zeros can be used to subscribe',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      server.readPIN = '00123456';
+      final readerDatabase =
+          await databaseFactoryMemory.openDatabase('grouped-access-reader');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      return (published, readerDatabase, reader);
+    });
+    final (published, readerDatabase, reader) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+        home: TeamSharingPage(database: readerDatabase, repository: reader)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('subscribe-team')));
+    await tester.pumpAndSettle();
+    final groupedId = published.id
+        .toUpperCase()
+        .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]}-');
+    await tester.enterText(find.byKey(const ValueKey('cloud-team-id')),
+        groupedId.substring(0, groupedId.length - 1));
+    await tester.enterText(
+        find.byKey(const ValueKey('cloud-team-pin')), '001 234 56');
+    await tester.tap(find.text('Abonnieren'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lokales Team'), findsOneWidget);
+    expect((await tester.runAsync(reader.load))!.single.id, published.id);
+    expect(server.readPIN, '00123456');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('published team cards expose read and write access directly',
       (tester) async {
     final published = (await tester.runAsync(() => repository.publish(team)))!;
@@ -620,18 +660,24 @@ void main() {
               .widget<SelectableText>(
                   find.byKey(const ValueKey('team-access-write-key')))
               .data,
-          server.writeKey);
+          server.writeKey!
+              .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]} ')
+              .trim());
       expect(
           tester
               .widget<SelectableText>(
                   find.byKey(const ValueKey('team-access-id')))
               .data,
-          published.id);
+          published.id
+              .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]} ')
+              .trim());
       final backups = tester
           .widgetList<SelectableText>(find.byType(SelectableText))
           .map((widget) => widget.data)
           .whereType<String>();
-      expect(backups.any((value) => value.contains(server.writeKey!)), isTrue);
+      expect(
+          backups.any((value) => value.replaceAll(' ', '') == server.writeKey),
+          isTrue);
       expect(tester.takeException(), isNull);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('Schließen'));

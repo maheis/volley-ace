@@ -308,7 +308,9 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] punkte und fehler in eine tabelle, damit man sie zusammen scrollen kann
 - [x] gesamt teilen button raus nach hauptscreen
 - [ ] cloud-sync
-- [ ] automatisches update
+  - [ ] teamid zu kompliziert,vereinfachen oder teamnamen als alias?
+  - [ ] 
+- [x] automatisches update
 
 ## Teams in der Cloud teilen
 

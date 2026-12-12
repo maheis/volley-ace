@@ -13,6 +13,17 @@ import 'shared_team_page.dart';
 import 'team_sharing_repository.dart';
 import 'team_qr_input.dart';
 
+String _groupAccessValue(String value) => RegExp(r'.{1,4}')
+    .allMatches(value)
+    .map((match) => match.group(0)!)
+    .join(' ');
+
+String _groupReadPin(String pin) =>
+    '${pin.substring(0, 3)} ${pin.substring(3, 6)} ${pin.substring(6)}';
+
+String _normalizeTeamInput(String value) =>
+    value.replaceAll(RegExp(r'[\s-]'), '').toLowerCase();
+
 class TeamSharingPage extends StatefulWidget {
   const TeamSharingPage(
       {super.key,
@@ -238,10 +249,14 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                                 'Sicher aufbewahren. Nicht an lesende Abonnenten weitergeben.'
                             : 'Vertraulich: Der Lesezugang gilt für den gesamten veröffentlichten Teamstand.'),
                         const SizedBox(height: 16),
+                        Text(entry.name,
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 12),
                         const Text('Team-ID'),
                         Row(children: [
                           Expanded(
-                              child: SelectableText(fields['id'] as String,
+                              child: SelectableText(
+                                  _groupAccessValue(fields['id'] as String),
                                   key: const ValueKey('team-access-id'))),
                           IconButton(
                               tooltip: 'Team-ID kopieren',
@@ -256,8 +271,11 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                         Row(children: [
                           Expanded(
                               child: SelectableText(
-                                  fields[write ? 'writeKey' : 'readPin']
-                                      as String,
+                                  write
+                                      ? _groupAccessValue(
+                                          fields['writeKey'] as String)
+                                      : _groupReadPin(
+                                          fields['readPin'] as String),
                                   key: ValueKey(write
                                       ? 'team-access-write-key'
                                       : 'team-access-read-pin'))),
@@ -511,12 +529,14 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
   }
 
   void _confirm() {
-    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(_id.text.trim()) ||
-        !RegExp(r'^[0-9]{8}$').hasMatch(_pin.text.trim())) {
+    final id = _normalizeTeamInput(_id.text);
+    final pin = _normalizeTeamInput(_pin.text);
+    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id) ||
+        !RegExp(r'^[0-9]{8}$').hasMatch(pin)) {
       setState(() => _error = 'Team-ID und achtstellige Lese-PIN prüfen.');
       return;
     }
-    Navigator.of(context).pop((id: _id.text.trim(), pin: _pin.text.trim()));
+    Navigator.of(context).pop((id: id, pin: pin));
   }
 
   @override
