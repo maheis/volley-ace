@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -20,6 +21,7 @@ import (
 const maxPublicationBytes = 32 << 20
 
 var publicationIDPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
+var publicationAliasPattern = regexp.MustCompile(`^[a-f0-9]{16}$`)
 
 type publication struct {
 	ID        string          `json:"id"`
@@ -93,6 +95,29 @@ func (store *publicationStore) save(value publication) error {
 
 func (store *publicationStore) load(id string) (publication, error) {
 	var value publication
+	if publicationAliasPattern.MatchString(id) {
+		matches, err := os.ReadDir(store.directory)
+		if err != nil {
+			return value, err
+		}
+		resolved := ""
+		for _, entry := range matches {
+			name := entry.Name()
+			if entry.Type().IsRegular() && strings.HasPrefix(name, id+"") && strings.HasSuffix(name, ".json") {
+				candidate := strings.TrimSuffix(name, ".json")
+				if publicationIDPattern.MatchString(candidate) && strings.HasPrefix(candidate, id) {
+					if resolved != "" {
+						return value, os.ErrNotExist
+					}
+					resolved = candidate
+				}
+			}
+		}
+		if resolved == "" {
+			return value, os.ErrNotExist
+		}
+		id = resolved
+	}
 	if !publicationIDPattern.MatchString(id) {
 		return value, os.ErrNotExist
 	}

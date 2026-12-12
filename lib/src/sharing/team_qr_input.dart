@@ -34,7 +34,8 @@ class TeamReadAccess {
         decoded['readPin'] is! String ||
         decoded.containsKey('writeKey') ||
         decoded['server'] is! String ||
-        !RegExp(r'^[a-f0-9]{32}$').hasMatch(decoded['id'] as String) ||
+        !RegExp(r'^(?:[a-f0-9]{16}|[a-f0-9]{32})$')
+            .hasMatch(decoded['id'] as String) ||
         !RegExp(r'^[0-9]{8}$').hasMatch(decoded['readPin'] as String)) {
       throw const FormatException(
           'Der QR-Code enthält keinen gültigen Team-Lesezugang.');

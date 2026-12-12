@@ -414,7 +414,7 @@ void main() {
               .widget<SelectableText>(
                   find.byKey(const ValueKey('team-access-id')))
               .data,
-          published.id
+          teamIdAlias(published.id)
               .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]} ')
               .trim());
       expect(
@@ -428,7 +428,7 @@ void main() {
       final expectedAccess =
           (await tester.runAsync(() => repository.accessBackup(published)))!;
       final invitation = jsonDecode(expectedAccess) as Map<String, dynamic>;
-      expect(invitation['id'], published.id);
+      expect(invitation['id'], teamIdAlias(published.id));
       expect(invitation['readPin'], server.readPIN);
       expect(invitation['server'], settings.serverUrl);
       expect(invitation.containsKey('writeKey'), isFalse);
@@ -549,7 +549,7 @@ void main() {
             .widget<TextField>(find.byKey(const ValueKey('cloud-team-id')))
             .controller!
             .text,
-        published.id);
+        teamIdAlias(published.id));
     expect(
         tester
             .widget<TextField>(find.byKey(const ValueKey('cloud-team-pin')))
@@ -617,7 +617,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('subscribe-team')));
     await tester.pumpAndSettle();
-    final groupedId = published.id
+    final groupedId = teamIdAlias(published.id)
         .toUpperCase()
         .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]}-');
     await tester.enterText(find.byKey(const ValueKey('cloud-team-id')),
@@ -668,7 +668,7 @@ void main() {
               .widget<SelectableText>(
                   find.byKey(const ValueKey('team-access-id')))
               .data,
-          published.id
+          teamIdAlias(published.id)
               .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]} ')
               .trim());
       final backups = tester
@@ -720,7 +720,7 @@ void main() {
     final decoded = TeamQrInput.decodeImage(image.encodePng(canvas));
     final invitation =
         TeamReadAccess.parse(decoded, serverUrl: settings.serverUrl);
-    expect(invitation.id, published.id);
+    expect(invitation.id, teamIdAlias(published.id));
     expect(invitation.pin, server.readPIN);
   });
 

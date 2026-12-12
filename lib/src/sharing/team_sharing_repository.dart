@@ -8,8 +8,10 @@ import 'package:sembast/sembast.dart';
 import '../settings/app_settings.dart';
 import '../settings/server_connection_client.dart';
 import '../teams/teams_page.dart';
-import 'team_publication.dart';
 import 'cloud_projection.dart';
+import 'team_publication.dart';
+
+String teamIdAlias(String id) => id.substring(0, 16);
 
 abstract interface class TeamKeyStore {
   Future<String?> read(String key);
@@ -368,7 +370,7 @@ class TeamSharingRepository {
   }
 
   Future<CloudTeam> subscribe(String id, String readPIN) async {
-    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id) ||
+    if (!RegExp(r'^(?:[a-f0-9]{16}|[a-f0-9]{32})$').hasMatch(id) ||
         !RegExp(r'^[0-9]{8}$').hasMatch(readPIN)) {
       throw const FormatException('Team-ID und achtstellige Lese-PIN prüfen.');
     }
@@ -377,7 +379,7 @@ class TeamSharingRepository {
         headers: {'X-Team-Key': readPIN});
     final entry =
         CloudTeam.fromJson({...response, 'origin': origin, 'owner': false});
-    if (entry.id != id || entry.revision < 1) {
+    if (!entry.id.startsWith(id) || entry.revision < 1) {
       throw const FormatException('Unerwartete Teamantwort.');
     }
     final existing = await _store.record(entry.recordKey).get(database);
@@ -426,7 +428,7 @@ class TeamSharingRepository {
         'type': 'volleyace-team-access',
         'version': 1,
         'server': entry.origin,
-        'id': entry.id,
+        'id': teamIdAlias(entry.id),
         'readPin': await _key(entry, 'read'),
         if (includeWriteKey && entry.owner)
           'writeKey': await _key(entry, 'write')
@@ -447,7 +449,7 @@ class TeamSharingRepository {
     final readPIN = decoded['readPin'] as String;
     final writeKey = decoded['writeKey'];
     if (writeKey == null) return subscribe(id, readPIN);
-    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id) ||
+    if (!RegExp(r'^(?:[a-f0-9]{16}|[a-f0-9]{32})$').hasMatch(id) ||
         !RegExp(r'^[0-9]{8}$').hasMatch(readPIN) ||
         writeKey is! String ||
         writeKey.length < 32 ||
@@ -458,7 +460,7 @@ class TeamSharingRepository {
         headers: {'X-Team-Key': writeKey});
     final entry =
         CloudTeam.fromJson({...response, 'origin': _origin(), 'owner': true});
-    if (entry.id != id || entry.revision < 1) {
+    if (!entry.id.startsWith(id) || entry.revision < 1) {
       throw const FormatException('Unerwartete Teamantwort.');
     }
     await _keys.write(entry.keyName('read'), readPIN);

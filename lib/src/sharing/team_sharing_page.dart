@@ -13,6 +13,8 @@ import 'shared_team_page.dart';
 import 'team_sharing_repository.dart';
 import 'team_qr_input.dart';
 
+String _groupTeamId(String id) => _groupAccessValue(teamIdAlias(id));
+
 String _groupAccessValue(String value) => RegExp(r'.{1,4}')
     .allMatches(value)
     .map((match) => match.group(0)!)
@@ -256,7 +258,7 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                         Row(children: [
                           Expanded(
                               child: SelectableText(
-                                  _groupAccessValue(fields['id'] as String),
+                                  _groupTeamId(fields['id'] as String),
                                   key: const ValueKey('team-access-id'))),
                           IconButton(
                               tooltip: 'Team-ID kopieren',
@@ -531,7 +533,7 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
   void _confirm() {
     final id = _normalizeTeamInput(_id.text);
     final pin = _normalizeTeamInput(_pin.text);
-    if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id) ||
+    if (!RegExp(r'^(?:[a-f0-9]{16}|[a-f0-9]{32})$').hasMatch(id) ||
         !RegExp(r'^[0-9]{8}$').hasMatch(pin)) {
       setState(() => _error = 'Team-ID und achtstellige Lese-PIN prüfen.');
       return;

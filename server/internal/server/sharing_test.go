@@ -44,6 +44,10 @@ func TestTeamPublicationLifecycle(t *testing.T) {
 		t.Fatal("missing credentials")
 	}
 	path := "/api/v1/teams/" + credentials.ID
+	aliasPath := "/api/v1/teams/" + credentials.ID[:16]
+	if result := call(http.MethodGet, aliasPath, credentials.ReadPIN, "", ""); result.Code != http.StatusOK {
+		t.Fatalf("short team ID: %d %s", result.Code, result.Body.String())
+	}
 	if result := call(http.MethodGet, path, "wrong", "", ""); result.Code != http.StatusForbidden {
 		t.Fatal(result.Code)
 	}
