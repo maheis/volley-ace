@@ -9,8 +9,8 @@ import '../analytics/match_stats_page.dart';
 import '../backup/app_backup_service.dart';
 import '../theme/app_palette.dart';
 import '../sharing/team_sharing_page.dart';
-import '../sharing/team_sharing_repository.dart';
-import '../sharing/shared_team_page.dart';
+import '../sharing/cloud_readonly.dart';
+import '../sharing/cloud_projection.dart';
 import 'players_page.dart';
 
 class GlobalPersonId {
@@ -147,13 +147,26 @@ class PeopleRepository {
         : <LocalPerson>[];
   }
 
-  Future<void> save(List<LocalPerson> people, {DatabaseClient? client}) =>
-      _store.record(_recordKey).put(
+  Future<void> save(List<LocalPerson> people, {DatabaseClient? client}) async {
+    if (client == null) {
+      final oldData = await _store.record(_recordKey).get(_database);
+      final oldPeople = oldData?['people'] is List
+          ? (oldData!['people'] as List)
+              .whereType<Map>()
+              .map((item) => LocalPerson.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+          : <LocalPerson>[];
+      for (final person in <LocalPerson>{...oldPeople, ...people}) {
+        await CloudReadonlyGuard.assertEditable(_database, 'people', person.id);
+      }
+    }
+    await _store.record(_recordKey).put(
         client ?? _database,
         <String, dynamic>{
           'people': people.map((person) => person.toJson()).toList(),
         },
       );
+  }
 
   Future<({List<LocalPerson> people, List<Team> teams})> loadDirectory() =>
       _database.transaction((transaction) async {
@@ -629,13 +642,26 @@ class TeamsRepository {
         : <Team>[];
   }
 
-  Future<void> save(List<Team> teams, {DatabaseClient? client}) =>
-      _store.record(_recordKey).put(
+  Future<void> save(List<Team> teams, {DatabaseClient? client}) async {
+    if (client == null) {
+      final oldData = await _store.record(_recordKey).get(_database);
+      final oldTeams = oldData?['teams'] is List
+          ? (oldData!['teams'] as List)
+              .whereType<Map>()
+              .map((item) => Team.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
+          : <Team>[];
+      for (final team in <Team>{...oldTeams, ...teams}) {
+        await CloudReadonlyGuard.assertEditable(_database, 'teams', team.id);
+      }
+    }
+    await _store.record(_recordKey).put(
         client ?? _database,
         <String, dynamic>{
           'teams': teams.map((team) => team.toJson()).toList(),
         },
       );
+  }
 }
 
 class TeamsPage extends StatefulWidget {
@@ -658,8 +684,7 @@ class _TeamsPageState extends State<TeamsPage> {
   late final PeopleRepository _peopleRepository =
       PeopleRepository(widget.database);
   final List<Team> _teams = <Team>[];
-  final List<CloudTeam> _subscribedTeams = <CloudTeam>[];
-  StreamSubscription<List<CloudTeam>>? _cloudSubscription;
+  StreamSubscription<void>? _projectionSubscription;
   final List<LocalPerson> _people = <LocalPerson>[];
   static final StoreRef<String, Map<String, dynamic>> _matchStatsStore =
       StoreRef<String, Map<String, dynamic>>('analytics');
@@ -710,14 +735,14 @@ class _TeamsPageState extends State<TeamsPage> {
   @override
   void initState() {
     super.initState();
-    _cloudSubscription = TeamSharingRepository.watchCache(widget.database)
-        .listen(_loadSubscriptions);
+    _projectionSubscription = CloudProjectionRepository.watch(widget.database)
+        .listen((_) => unawaited(_load()));
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    unawaited(_cloudSubscription?.cancel());
+    unawaited(_projectionSubscription?.cancel());
     _teamNameController.dispose();
     _teamProfileController.dispose();
     _playerNameController.dispose();
@@ -728,15 +753,6 @@ class _TeamsPageState extends State<TeamsPage> {
     _coachProfileController.dispose();
     _coachPositionController.dispose();
     super.dispose();
-  }
-
-  void _loadSubscriptions(List<CloudTeam> entries) {
-    if (!mounted) return;
-    setState(() {
-      _subscribedTeams
-        ..clear()
-        ..addAll(entries.where((entry) => !entry.owner));
-    });
   }
 
   Future<void> _load() async {
@@ -922,7 +938,17 @@ class _TeamsPageState extends State<TeamsPage> {
     _openTeam(team, section: 'info');
   }
 
-  void _replaceTeam(Team updated) {
+  Future<void> _replaceTeam(Team updated) async {
+    try {
+      await CloudReadonlyGuard.assertEditable(widget.database, 'teams', updated.id);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.')),
+        );
+      }
+      return;
+    }
     setState(() {
       final index = _teams.indexWhere((team) => team.id == updated.id);
       _teams[index] = updated;
@@ -1247,7 +1273,7 @@ class _TeamsPageState extends State<TeamsPage> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (_teams.isEmpty && _subscribedTeams.isEmpty)
+                if (_teams.isEmpty)
                   const Card(
                       child: Padding(
                           padding: EdgeInsets.all(20),
@@ -1262,34 +1288,22 @@ class _TeamsPageState extends State<TeamsPage> {
                             team.name.isEmpty ? 'Unbenanntes Team' : team.name),
                         subtitle: Text(
                             '${team.players.length} Spieler • ${team.coaches.length} Trainer'),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: FutureBuilder<bool>(
+                          future: CloudReadonlyGuard.isReadOnly(
+                              widget.database, 'teams', team.id),
+                          builder: (context, snapshot) {
+                            if (snapshot.data == true) {
+                              return const Tooltip(
+                                message: 'Schreibgeschütztes Cloud-Abonnement',
+                                child: Icon(Icons.lock_outline),
+                              );
+                            }
+                            return const Icon(Icons.chevron_right);
+                          },
+                        ),
                         onTap: () => _openTeam(team),
                       ),
                     ),
-                for (final subscribed in _subscribedTeams)
-                  Card(
-                    key: ValueKey('subscribed-team-${subscribed.recordKey}'),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    child: ListTile(
-                      leading: _buildTeamIcon(
-                          context,
-                          Team.fromJson(Map<String, dynamic>.from(
-                              subscribed.payload['team'] as Map))),
-                      title: Text(subscribed.name),
-                      subtitle:
-                          Text('Abonniert · Revision ${subscribed.revision}\n'
-                              '${Uri.parse(subscribed.origin).host}'),
-                      isThreeLine: true,
-                      trailing: const Tooltip(
-                        message: 'Schreibgeschütztes Abonnement',
-                        child: Icon(Icons.lock_outline),
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  SharedTeamPage(team: subscribed))),
-                    ),
-                  ),
               ],
             );
           },

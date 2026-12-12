@@ -7,6 +7,7 @@ import 'package:sembast/sembast.dart';
 
 import '../backup/app_backup_service.dart';
 import '../teams/teams_page.dart';
+import '../sharing/cloud_readonly.dart';
 import '../tactics/tactics_page.dart';
 import '../theme/app_palette.dart';
 import 'training_plans_page.dart';
@@ -260,10 +261,15 @@ class TrainingRepository {
         : [TrainingSession.fromJson(legacy)];
   }
 
-  Future<void> save(List<TrainingSession> sessions) =>
-      _store.record(_recordKey).put(_database, <String, dynamic>{
-        'sessions': sessions.map((session) => session.toJson()).toList(),
-      });
+  Future<void> save(List<TrainingSession> sessions) async {
+    final old = await load();
+    for (final session in <TrainingSession>{...old, ...sessions}) {
+      await CloudReadonlyGuard.assertEditable(_database, 'training', session.id);
+    }
+    await _store.record(_recordKey).put(_database, <String, dynamic>{
+      'sessions': sessions.map((session) => session.toJson()).toList(),
+    });
+  }
 }
 
 class TrainingPage extends StatefulWidget {

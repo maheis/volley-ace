@@ -9,6 +9,7 @@ import '../settings/app_settings.dart';
 import '../settings/server_connection_client.dart';
 import '../teams/teams_page.dart';
 import 'team_publication.dart';
+import 'cloud_projection.dart';
 
 abstract interface class TeamKeyStore {
   Future<String?> read(String key);
@@ -386,6 +387,7 @@ class TeamSharingRepository {
     }
     await _keys.write(entry.keyName('read'), readPIN);
     await _save(entry);
+    await CloudProjectionRepository(database).apply(entry);
     return entry;
   }
 
@@ -397,10 +399,14 @@ class TeamSharingRepository {
         });
     final result = _response(response, previous: entry);
     await _save(result);
+    await CloudProjectionRepository(database).apply(result);
     return result;
   }
 
   Future<void> remove(CloudTeam entry) async {
+    if (!entry.owner) {
+      await CloudProjectionRepository(database).remove(entry);
+    }
     if (entry.owner && entry.revision > 0) {
       await _request('DELETE', '/api/v1/teams/${entry.id}',
           origin: entry.origin,
