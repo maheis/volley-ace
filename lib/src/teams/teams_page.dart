@@ -1009,7 +1009,19 @@ class _TeamsPageState extends State<TeamsPage> {
     }
   }
 
+  Future<bool> _teamIsReadOnly(Team team) =>
+      CloudReadonlyGuard.isReadOnly(widget.database, 'teams', team.id);
+
   Future<void> _deleteTeam(Team team) async {
+    if (await _teamIsReadOnly(team)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1283,29 +1295,43 @@ class _TeamsPageState extends State<TeamsPage> {
                           child: Text('Noch keine Teams angelegt.')))
                 else
                   for (final team in _teams)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        leading: _buildTeamIcon(context, team),
-                        title: Text(
-                            team.name.isEmpty ? 'Unbenanntes Team' : team.name),
-                        subtitle: Text(
-                            '${team.players.length} Spieler • ${team.coaches.length} Trainer'),
-                        trailing: FutureBuilder<bool>(
-                          future: CloudReadonlyGuard.isReadOnly(
-                              widget.database, 'teams', team.id),
-                          builder: (context, snapshot) {
-                            if (snapshot.data == true) {
-                              return const Tooltip(
-                                message: 'Schreibgeschütztes Cloud-Abonnement',
-                                child: Icon(Icons.lock_outline),
-                              );
-                            }
-                            return const Icon(Icons.chevron_right);
-                          },
-                        ),
-                        onTap: () => _openTeam(team),
-                      ),
+                    FutureBuilder<bool>(
+                      future: CloudReadonlyGuard.isReadOnly(
+                          widget.database, 'teams', team.id),
+                      builder: (context, snapshot) {
+                        final readOnly = snapshot.data == true;
+                        return Card(
+                          color: readOnly
+                              ? Theme.of(context)
+                                  .disabledColor
+                                  .withValues(alpha: 0.08)
+                              : null,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: ListTile(
+                            leading: _buildTeamIcon(context, team),
+                            title: Text(team.name.isEmpty
+                                ? 'Unbenanntes Team'
+                                : team.name),
+                            subtitle: Text(
+                                '${team.players.length} Spieler • ${team.coaches.length} Trainer'),
+                            trailing: FutureBuilder<bool>(
+                              future: CloudReadonlyGuard.isReadOnly(
+                                  widget.database, 'teams', team.id),
+                              builder: (context, snapshot) {
+                                if (snapshot.data == true) {
+                                  return const Tooltip(
+                                    message:
+                                        'Schreibgeschütztes Cloud-Abonnement',
+                                    child: Icon(Icons.lock_outline),
+                                  );
+                                }
+                                return const Icon(Icons.chevron_right);
+                              },
+                            ),
+                            onTap: () => _openTeam(team),
+                          ),
+                        );
+                      },
                     ),
               ],
             );
@@ -1387,7 +1413,17 @@ class _TeamsPageState extends State<TeamsPage> {
                 subtitle: 'Team und Mitglieder unwiderruflich entfernen',
                 icon: Icons.delete_outline,
                 color: const Color(0xFFFFB74D),
-                onTap: () => _deleteTeam(team)),
+                onTap: () async {
+                  if (await _teamIsReadOnly(team)) {
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content:
+                          Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+                    ));
+                    return;
+                  }
+                  await _deleteTeam(team);
+                }),
           ],
         ),
       );

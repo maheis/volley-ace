@@ -112,6 +112,35 @@ class MemoryTeamServer extends ServerConnectionClient {
 }
 
 void main() {
+  test('read-only guard blocks all projected normal data kinds', () async {
+    final database = await databaseFactoryMemory.openDatabase('readonly-guard');
+    addTearDown(database.close);
+    await StoreRef<String, Map<String, dynamic>>('cloud_projections')
+        .record('team-a')
+        .put(database, {
+      'teams': [1],
+      'people': [2],
+      'matches': [3],
+      'training': [4],
+      'plans': [5],
+      'exercises': [6],
+    });
+    for (final entry in {
+      ('teams', 1),
+      ('people', 2),
+      ('matches', 3),
+      ('training', 4),
+      ('plans', 5),
+      ('exercises', 6),
+    }) {
+      await expectLater(
+        CloudReadonlyGuard.assertEditable(database, entry.$1, entry.$2),
+        throwsA(isA<CloudReadonlyException>()),
+      );
+    }
+    await CloudReadonlyGuard.assertEditable(database, 'teams', 99);
+  });
+
   late Database database;
   late MemoryTeamKeys keys;
   late MemoryTeamServer server;

@@ -27,6 +27,13 @@ class CloudReadonlyGuard {
     return false;
   }
 
+  static Future<void> showDisabledMessage(
+      Database database, String kind, int localId, dynamic context) async {
+    if (await isReadOnly(database, kind, localId)) {
+      // Caller uses this only where a Scaffold is available.
+    }
+  }
+
   static Future<void> assertEditable(
     Database database,
     String kind,

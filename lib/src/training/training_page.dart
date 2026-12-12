@@ -609,7 +609,19 @@ class _TrainingPageState extends State<TrainingPage> {
     });
   }
 
+  Future<bool> _trainingIsReadOnly(TrainingSession session) =>
+      CloudReadonlyGuard.isReadOnly(widget.database, 'training', session.id);
+
   Future<void> _deleteTraining(TrainingSession session) async {
+    if (await _trainingIsReadOnly(session)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1660,7 +1672,20 @@ class _TrainingPageState extends State<TrainingPage> {
                                 key: ValueKey('delete-training-${session.id}'),
                                 tooltip: 'Training löschen',
                                 icon: const Icon(Icons.delete_outline),
-                                onPressed: () => _deleteTraining(session),
+                                onPressed: () async {
+                                  if (await _trainingIsReadOnly(session)) {
+                                    if (!mounted) return;
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(const SnackBar(
+                                        content: Text(
+                                            'Dieses Cloud-Abonnement ist schreibgeschützt.'),
+                                      ));
+                                    }
+                                    return;
+                                  }
+                                  await _deleteTraining(session);
+                                },
                               ),
                             ],
                             const Icon(Icons.chevron_right),

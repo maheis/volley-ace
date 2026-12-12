@@ -159,7 +159,19 @@ class _TrainingPlansPageState extends State<TrainingPlansPage> {
     if (mounted) await _openEditor(copy);
   }
 
+  Future<bool> _planIsReadOnly(TrainingPlan plan) =>
+      CloudReadonlyGuard.isReadOnly(widget.database, 'plans', plan.id);
+
   Future<void> _deletePlan(TrainingPlan plan) async {
+    if (await _planIsReadOnly(plan)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.'),
+        ));
+      }
+      return;
+    }
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -362,7 +374,20 @@ class _TrainingPlansPageState extends State<TrainingPlansPage> {
                                   IconButton(
                                     tooltip: 'Trainingsplan löschen',
                                     icon: const Icon(Icons.delete_outline),
-                                    onPressed: () => _deletePlan(plan),
+                                    onPressed: () async {
+                                      if (await _planIsReadOnly(plan)) {
+                                        if (!mounted) return;
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(const SnackBar(
+                                            content: Text(
+                                                'Dieses Cloud-Abonnement ist schreibgeschützt.'),
+                                          ));
+                                        }
+                                        return;
+                                      }
+                                      await _deletePlan(plan);
+                                    },
                                   ),
                                 ],
                                 const Icon(Icons.chevron_right),
