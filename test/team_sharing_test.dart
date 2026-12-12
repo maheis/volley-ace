@@ -446,7 +446,8 @@ void main() {
     expect(find.text('Mein lokales Team'), findsOneWidget);
     expect(find.text('Lokales Team'), findsOneWidget);
     expect(find.text('Noch keine Teams angelegt.'), findsNothing);
-    expect(find.byTooltip('Schreibgeschütztes Cloud-Abonnement'), findsOneWidget);
+    expect(
+        find.byTooltip('Schreibgeschütztes Cloud-Abonnement'), findsOneWidget);
     await tester.tap(find.text('Lokales Team'));
     await tester.pumpAndSettle();
     expect(find.byType(SharedTeamPage), findsNothing);
@@ -680,7 +681,9 @@ void main() {
     }
   });
 
-  test('subscription projects a complete team stand into normal stores and locks it', () async {
+  test(
+      'subscription projects a complete team stand into normal stores and locks it',
+      () async {
     final readerDatabase = await databaseFactoryMemory
         .openDatabase('normal-subscription-projection');
     addTearDown(readerDatabase.close);
@@ -699,8 +702,15 @@ void main() {
             'id': 1,
             'name': 'Abonniertes Team',
             'players': [
-              {'id': 11, 'name': 'Amina', 'number': 7, 'personId': 21,
-               'birthDateMillis': null, 'position': 'Zuspiel', 'profile': ''}
+              {
+                'id': 11,
+                'name': 'Amina',
+                'number': 7,
+                'personId': 21,
+                'birthDateMillis': null,
+                'position': 'Zuspiel',
+                'profile': ''
+              }
             ],
             'coaches': [],
           }
@@ -709,58 +719,123 @@ void main() {
           'id': 1,
           'name': 'Abonniertes Team',
           'players': [
-            {'id': 11, 'name': 'Amina', 'number': 7, 'personId': 21,
-             'birthDateMillis': null, 'position': 'Zuspiel', 'profile': ''}
+            {
+              'id': 11,
+              'name': 'Amina',
+              'number': 7,
+              'personId': 21,
+              'birthDateMillis': null,
+              'position': 'Zuspiel',
+              'profile': ''
+            }
           ],
           'coaches': [],
         },
-        'people': {'people': [
-          {'id': 21, 'memberNumber': 21, 'name': 'Amina',
-           'isPlayer': true, 'isCoach': false,
-           'globalId': {'serverId': MemoryTeamServer.serverID, 'value': 'A'}}
-        ]},
-        'matchStats': {'matches': [
-          {'id': 31, 'createdAtMillis': 1000, 'location': 'Halle',
-           'opponentTeam': 'Gegner', 'matchDateTimeMillis': 2000,
-           'matchTag': '', 'matchType': 'Liga', 'teamId': 1,
-           'coaches': [], 'players': [
-             {'id': 41, 'name': 'Amina', 'number': 7,
-              'teamPlayerId': 11, 'sourceTeamId': 1}
-           ], 'events': []}
-        ]},
-        'training': {'sessions': [
-          {'id': 51, 'name': 'Training', 'teamId': 1,
-           'teamIds': [1], 'dateMillis': 3000, 'location': 'Halle',
-           'duration': '90', 'description': '', 'exercises': [],
-           'attendance': {}, 'comments': {}, 'guests': []}
-        ]},
-        'trainingPlans': {'plans': [
-          {'id': 61, 'topic': 'Plan', 'duration': '',
-           'description': '', 'exercises': []}
-        ]},
-        'trainingExercises': {'exercises': [
-          {'id': 71, 'title': 'Aufschlag', 'type': 'Technik',
-           'goal': '', 'duration': '', 'description': '', 'status': ''}
-        ]},
+        'people': {
+          'people': [
+            {
+              'id': 21,
+              'memberNumber': 21,
+              'name': 'Amina',
+              'isPlayer': true,
+              'isCoach': false,
+              'globalId': {'serverId': MemoryTeamServer.serverID, 'value': 'A'}
+            }
+          ]
+        },
+        'matchStats': {
+          'matches': [
+            {
+              'id': 31,
+              'createdAtMillis': 1000,
+              'location': 'Halle',
+              'opponentTeam': 'Gegner',
+              'matchDateTimeMillis': 2000,
+              'matchTag': '',
+              'matchType': 'Liga',
+              'teamId': 1,
+              'coaches': [],
+              'players': [
+                {
+                  'id': 41,
+                  'name': 'Amina',
+                  'number': 7,
+                  'teamPlayerId': 11,
+                  'sourceTeamId': 1
+                }
+              ],
+              'events': []
+            }
+          ]
+        },
+        'training': {
+          'sessions': [
+            {
+              'id': 51,
+              'name': 'Training',
+              'teamId': 1,
+              'teamIds': [1],
+              'dateMillis': 3000,
+              'location': 'Halle',
+              'duration': '90',
+              'description': '',
+              'exercises': [],
+              'attendance': {},
+              'comments': {},
+              'guests': []
+            }
+          ]
+        },
+        'trainingPlans': {
+          'plans': [
+            {
+              'id': 61,
+              'topic': 'Plan',
+              'duration': '',
+              'description': '',
+              'exercises': []
+            }
+          ]
+        },
+        'trainingExercises': {
+          'exercises': [
+            {
+              'id': 71,
+              'title': 'Aufschlag',
+              'type': 'Technik',
+              'goal': '',
+              'duration': '',
+              'description': '',
+              'status': ''
+            }
+          ]
+        },
       },
     };
     final subscribed = await reader.subscribe('b' * 32, '12345678');
 
-    final projection = await StoreRef<String, Map<String, dynamic>>('cloud_projections')
-        .find(readerDatabase);
+    final projection =
+        await StoreRef<String, Map<String, dynamic>>('cloud_projections')
+            .find(readerDatabase);
     expect(projection, isNotEmpty);
     final rawTeams = await StoreRef<String, Map<String, dynamic>>('teams')
-        .record('all').get(readerDatabase);
+        .record('all')
+        .get(readerDatabase);
     expect(rawTeams, isNotNull);
-    expect(rawTeams!['teams'], isA<List>().having((value) => value, 'length', hasLength(1)));
+    expect(rawTeams!['teams'],
+        isA<List>().having((value) => value, 'length', hasLength(1)));
     final teams = await TeamsRepository(readerDatabase).load();
     final people = await PeopleRepository(readerDatabase).load();
     final matches = (await MatchStatsRepository(readerDatabase).load()).matches;
     final training = await TrainingRepository(readerDatabase).load();
-    final plansData = await StoreRef<String, Map<String, dynamic>>('training_plans')
-        .record('plans').get(readerDatabase);
-    final exercisesData = await StoreRef<String, Map<String, dynamic>>('training_exercises')
-        .record('exercises').get(readerDatabase);
+    final plansData =
+        await StoreRef<String, Map<String, dynamic>>('training_plans')
+            .record('plans')
+            .get(readerDatabase);
+    final exercisesData =
+        await StoreRef<String, Map<String, dynamic>>('training_exercises')
+            .record('exercises')
+            .get(readerDatabase);
 
     expect(teams.map((team) => team.name), contains('Abonniertes Team'));
     expect(people.map((person) => person.name), contains('Amina'));
@@ -778,7 +853,8 @@ void main() {
       throwsA(isA<CloudReadonlyException>()),
     );
     await expectLater(
-      MatchStatsRepository(readerDatabase).save(MatchStatsState(matches: matches)),
+      MatchStatsRepository(readerDatabase)
+          .save(MatchStatsState(matches: matches)),
       throwsA(isA<CloudReadonlyException>()),
     );
     await expectLater(
@@ -786,19 +862,24 @@ void main() {
       throwsA(isA<CloudReadonlyException>()),
     );
     final planId = ((plansData['plans'] as List).first as Map)['id'] as int;
-    final exerciseId = ((exercisesData['exercises'] as List).first as Map)['id'] as int;
+    final exerciseId =
+        ((exercisesData['exercises'] as List).first as Map)['id'] as int;
     await expectLater(
       CloudReadonlyGuard.assertEditable(readerDatabase, 'plans', planId),
       throwsA(isA<CloudReadonlyException>()),
     );
     await expectLater(
-      CloudReadonlyGuard.assertEditable(readerDatabase, 'exercises', exerciseId),
+      CloudReadonlyGuard.assertEditable(
+          readerDatabase, 'exercises', exerciseId),
       throwsA(isA<CloudReadonlyException>()),
     );
     await reader.remove(subscribed);
-    expect((await TeamsRepository(readerDatabase).load()).map((team) => team.name),
+    expect(
+        (await TeamsRepository(readerDatabase).load()).map((team) => team.name),
         isNot(contains('Abonniertes Team')));
-    expect((await PeopleRepository(readerDatabase).load()).map((person) => person.name),
+    expect(
+        (await PeopleRepository(readerDatabase).load())
+            .map((person) => person.name),
         isNot(contains('Amina')));
   });
 
@@ -828,7 +909,8 @@ void main() {
         settings: settings, keyStore: MemoryTeamKeys(), client: server);
     final subscribed = await reader.subscribe(published.id, server.readPIN!);
     expect(subscribed.owner, isFalse);
-    expect((await TeamsRepository(readerDatabase).load()).map((team) => team.name),
+    expect(
+        (await TeamsRepository(readerDatabase).load()).map((team) => team.name),
         contains('Andere lokale Daten'));
     await expectLater(reader.publish(team, existing: subscribed),
         throwsA(isA<ServerRequestException>()));

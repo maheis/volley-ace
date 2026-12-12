@@ -77,11 +77,13 @@ class _TrainingExercisesPageState extends State<TrainingExercisesPage> {
     final oldExercises = data?['exercises'] is List
         ? (data!['exercises'] as List)
             .whereType<Map>()
-            .map((item) => TrainingExercise.fromJson(Map<String, dynamic>.from(item)))
+            .map((item) =>
+                TrainingExercise.fromJson(Map<String, dynamic>.from(item)))
             .toList()
         : <TrainingExercise>[];
     for (final exercise in <TrainingExercise>{...oldExercises, ..._exercises}) {
-      await CloudReadonlyGuard.assertEditable(widget.database, 'exercises', exercise.id);
+      await CloudReadonlyGuard.assertEditable(
+          widget.database, 'exercises', exercise.id);
     }
     await _store.record(_recordKey).put(widget.database, <String, dynamic>{
       'exercises': _exercises.map((exercise) => exercise.toJson()).toList(),

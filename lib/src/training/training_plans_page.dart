@@ -98,18 +98,20 @@ class _TrainingPlansPageState extends State<TrainingPlansPage> {
     final oldPlans = data?['plans'] is List
         ? (data!['plans'] as List)
             .whereType<Map>()
-            .map((item) => TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
+            .map((item) =>
+                TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
             .toList()
         : <TrainingPlan>[];
     for (final plan in <TrainingPlan>{...oldPlans, ..._plans}) {
-      await CloudReadonlyGuard.assertEditable(widget.database, 'plans', plan.id);
+      await CloudReadonlyGuard.assertEditable(
+          widget.database, 'plans', plan.id);
     }
     await _store.record(_recordKey).put(
-        widget.database,
-        <String, dynamic>{
-          'plans': _plans.map((plan) => plan.toJson()).toList(),
-        },
-      );
+      widget.database,
+      <String, dynamic>{
+        'plans': _plans.map((plan) => plan.toJson()).toList(),
+      },
+    );
   }
 
   Future<void> _createPlan() async {

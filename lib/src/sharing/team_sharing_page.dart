@@ -355,7 +355,8 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                             style: TextStyle(
                                 color: Theme.of(context).colorScheme.error))),
                   if (_teams.isNotEmpty &&
-                      (_entries.isEmpty || _entries.any((entry) => entry.owner)))
+                      (_entries.isEmpty ||
+                          _entries.any((entry) => entry.owner)))
                     Align(
                         alignment: Alignment.centerLeft,
                         child: FilledButton.icon(

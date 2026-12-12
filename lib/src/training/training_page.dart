@@ -264,7 +264,8 @@ class TrainingRepository {
   Future<void> save(List<TrainingSession> sessions) async {
     final old = await load();
     for (final session in <TrainingSession>{...old, ...sessions}) {
-      await CloudReadonlyGuard.assertEditable(_database, 'training', session.id);
+      await CloudReadonlyGuard.assertEditable(
+          _database, 'training', session.id);
     }
     await _store.record(_recordKey).put(_database, <String, dynamic>{
       'sessions': sessions.map((session) => session.toJson()).toList(),

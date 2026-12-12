@@ -153,7 +153,8 @@ class PeopleRepository {
       final oldPeople = oldData?['people'] is List
           ? (oldData!['people'] as List)
               .whereType<Map>()
-              .map((item) => LocalPerson.fromJson(Map<String, dynamic>.from(item)))
+              .map((item) =>
+                  LocalPerson.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : <LocalPerson>[];
       for (final person in <LocalPerson>{...oldPeople, ...people}) {
@@ -161,11 +162,11 @@ class PeopleRepository {
       }
     }
     await _store.record(_recordKey).put(
-        client ?? _database,
-        <String, dynamic>{
-          'people': people.map((person) => person.toJson()).toList(),
-        },
-      );
+      client ?? _database,
+      <String, dynamic>{
+        'people': people.map((person) => person.toJson()).toList(),
+      },
+    );
   }
 
   Future<({List<LocalPerson> people, List<Team> teams})> loadDirectory() =>
@@ -656,11 +657,11 @@ class TeamsRepository {
       }
     }
     await _store.record(_recordKey).put(
-        client ?? _database,
-        <String, dynamic>{
-          'teams': teams.map((team) => team.toJson()).toList(),
-        },
-      );
+      client ?? _database,
+      <String, dynamic>{
+        'teams': teams.map((team) => team.toJson()).toList(),
+      },
+    );
   }
 }
 
@@ -940,11 +941,13 @@ class _TeamsPageState extends State<TeamsPage> {
 
   Future<void> _replaceTeam(Team updated) async {
     try {
-      await CloudReadonlyGuard.assertEditable(widget.database, 'teams', updated.id);
+      await CloudReadonlyGuard.assertEditable(
+          widget.database, 'teams', updated.id);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.')),
+          const SnackBar(
+              content: Text('Dieses Cloud-Abonnement ist schreibgeschützt.')),
         );
       }
       return;

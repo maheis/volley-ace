@@ -62,7 +62,8 @@ class CloudProjectionRepository {
       final people = peopleData?['people'] is List
           ? (peopleData!['people'] as List)
               .whereType<Map>()
-              .map((item) => LocalPerson.fromJson(Map<String, dynamic>.from(item)))
+              .map((item) =>
+                  LocalPerson.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : <LocalPerson>[];
 
@@ -74,14 +75,17 @@ class CloudProjectionRepository {
               .toList()
           : <Team>[];
 
-      final matchData = await _matchStore.record('match_stats').get(transaction);
+      final matchData =
+          await _matchStore.record('match_stats').get(transaction);
       final matchState = MatchStatsState.fromJson(matchData);
 
-      final trainingData = await _trainingStore.record('sessions').get(transaction);
+      final trainingData =
+          await _trainingStore.record('sessions').get(transaction);
       final trainingSessions = trainingData?['sessions'] is List
           ? (trainingData!['sessions'] as List)
               .whereType<Map>()
-              .map((item) => TrainingSession.fromJson(Map<String, dynamic>.from(item)))
+              .map((item) =>
+                  TrainingSession.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : <TrainingSession>[];
 
@@ -89,19 +93,23 @@ class CloudProjectionRepository {
       final plans = plansData?['plans'] is List
           ? (plansData!['plans'] as List)
               .whereType<Map>()
-              .map((item) => TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
+              .map((item) =>
+                  TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : <TrainingPlan>[];
 
-      final exercisesData = await _exercisesStore.record('exercises').get(transaction);
+      final exercisesData =
+          await _exercisesStore.record('exercises').get(transaction);
       final exercises = exercisesData?['exercises'] is List
           ? (exercisesData!['exercises'] as List)
               .whereType<Map>()
-              .map((item) => TrainingExercise.fromJson(Map<String, dynamic>.from(item)))
+              .map((item) =>
+                  TrainingExercise.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : <TrainingExercise>[];
 
-      final existingProjection = await _store.record(team.recordKey).get(transaction);
+      final existingProjection =
+          await _store.record(team.recordKey).get(transaction);
 
       final personMap = <int, int>{};
       final teamPlayerMap = <int, int>{};
@@ -113,28 +121,41 @@ class CloudProjectionRepository {
       final exerciseMap = <int, int>{};
 
       if (existingProjection != null) {
-        for (final entry in (existingProjection['personMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['personMap'] as Map? ?? const {}).entries) {
           personMap[int.parse(entry.key.toString())] = entry.value as int;
         }
-        for (final entry in (existingProjection['matchMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['matchMap'] as Map? ?? const {}).entries) {
           matchMap[int.parse(entry.key.toString())] = entry.value as int;
         }
-        for (final entry in (existingProjection['teamPlayerMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['teamPlayerMap'] as Map? ?? const {})
+                .entries) {
           teamPlayerMap[int.parse(entry.key.toString())] = entry.value as int;
         }
-        for (final entry in (existingProjection['teamCoachMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['teamCoachMap'] as Map? ?? const {})
+                .entries) {
           teamCoachMap[int.parse(entry.key.toString())] = entry.value as int;
         }
-        for (final entry in (existingProjection['matchPlayerMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['matchPlayerMap'] as Map? ?? const {})
+                .entries) {
           matchPlayerMap[entry.key.toString()] = entry.value as int;
         }
-        for (final entry in (existingProjection['trainingMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['trainingMap'] as Map? ?? const {})
+                .entries) {
           trainingMap[int.parse(entry.key.toString())] = entry.value as int;
         }
-        for (final entry in (existingProjection['planMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['planMap'] as Map? ?? const {}).entries) {
           planMap[int.parse(entry.key.toString())] = entry.value as int;
         }
-        for (final entry in (existingProjection['exerciseMap'] as Map? ?? const {}).entries) {
+        for (final entry
+            in (existingProjection['exerciseMap'] as Map? ?? const {})
+                .entries) {
           exerciseMap[int.parse(entry.key.toString())] = entry.value as int;
         }
       }
@@ -149,26 +170,35 @@ class CloudProjectionRepository {
               : <Map<String, dynamic>>[])
           : <Map<String, dynamic>>[];
       for (final sourcePerson in peoplePayload) {
-        final sourceId = sourcePerson['id'] is num ? (sourcePerson['id'] as num).toInt() : 0;
+        final sourceId =
+            sourcePerson['id'] is num ? (sourcePerson['id'] as num).toInt() : 0;
         if (sourceId == 0) continue;
         final globalId = sourcePerson['globalId'] is Map
             ? GlobalPersonId.fromJson(sourcePerson['globalId'])
             : null;
         var localPerson = globalId == null
             ? null
-            : people.where((person) =>
-                person.globalId?.serverId == globalId.serverId &&
-                person.globalId?.value == globalId.value).firstOrNull;
+            : people
+                .where((person) =>
+                    person.globalId?.serverId == globalId.serverId &&
+                    person.globalId?.value == globalId.value)
+                .firstOrNull;
         if (localPerson == null) {
           final localId = personMap[sourceId] ??
               _nextId(usedPersonIds, _max(usedPersonIds) + 1);
           localPerson = LocalPerson(
             id: localId,
-            memberNumber: _max(people.map((person) => person.memberNumber).toList()) + 1,
-            name: sourcePerson['name'] is String ? sourcePerson['name'] as String : 'Person',
-            displayName: sourcePerson['displayName'] is String ? sourcePerson['displayName'] as String : null,
+            memberNumber:
+                _max(people.map((person) => person.memberNumber).toList()) + 1,
+            name: sourcePerson['name'] is String
+                ? sourcePerson['name'] as String
+                : 'Person',
+            displayName: sourcePerson['displayName'] is String
+                ? sourcePerson['displayName'] as String
+                : null,
             birthDate: sourcePerson['birthDateMillis'] is num
-                ? DateTime.fromMillisecondsSinceEpoch((sourcePerson['birthDateMillis'] as num).toInt())
+                ? DateTime.fromMillisecondsSinceEpoch(
+                    (sourcePerson['birthDateMillis'] as num).toInt())
                 : null,
             isPlayer: sourcePerson['isPlayer'] == true,
             isCoach: sourcePerson['isCoach'] == true,
@@ -184,7 +214,8 @@ class CloudProjectionRepository {
           ? Team.fromJson(Map<String, dynamic>.from(payload['team'] as Map))
           : null;
       if (sourceTeam == null) {
-        throw const CloudProjectionException('Cloud-Team enthält keinen gültigen Teamdatensatz.');
+        throw const CloudProjectionException(
+            'Cloud-Team enthält keinen gültigen Teamdatensatz.');
       }
       final usedTeamIds = teams.map((team) => team.id).toList();
       final localTeamId = (existingProjection?['teamLocalId'] is num)
@@ -192,7 +223,9 @@ class CloudProjectionRepository {
           : _nextId(usedTeamIds, _max(usedTeamIds) + 1);
 
       final localPlayers = <TeamPlayer>[];
-      final usedTeamPlayerIds = teams.expand((team) => team.players.map((player) => player.id)).toList();
+      final usedTeamPlayerIds = teams
+          .expand((team) => team.players.map((player) => player.id))
+          .toList();
       for (final sourcePlayer in sourceTeam.players) {
         final localId = teamPlayerMap[sourcePlayer.id] ??
             _nextId(usedTeamPlayerIds, _max(usedTeamPlayerIds) + 1);
@@ -204,12 +237,16 @@ class CloudProjectionRepository {
           birthDate: sourcePlayer.birthDate,
           position: sourcePlayer.position,
           profile: sourcePlayer.profile,
-          personId: sourcePlayer.personId == null ? null : personMap[sourcePlayer.personId],
+          personId: sourcePlayer.personId == null
+              ? null
+              : personMap[sourcePlayer.personId],
           memberNumber: sourcePlayer.memberNumber,
         ));
       }
       final localCoaches = <TeamCoach>[];
-      final usedTeamCoachIds = teams.expand((team) => team.coaches.map((coach) => coach.id)).toList();
+      final usedTeamCoachIds = teams
+          .expand((team) => team.coaches.map((coach) => coach.id))
+          .toList();
       for (final sourceCoach in sourceTeam.coaches) {
         final localId = teamCoachMap[sourceCoach.id] ??
             _nextId(usedTeamCoachIds, _max(usedTeamCoachIds) + 1);
@@ -220,7 +257,9 @@ class CloudProjectionRepository {
           profile: sourceCoach.profile,
           birthDate: sourceCoach.birthDate,
           position: sourceCoach.position,
-          personId: sourceCoach.personId == null ? null : personMap[sourceCoach.personId],
+          personId: sourceCoach.personId == null
+              ? null
+              : personMap[sourceCoach.personId],
           memberNumber: sourceCoach.memberNumber,
         ));
       }
@@ -243,7 +282,8 @@ class CloudProjectionRepository {
           ? (((payload['matchStats'] as Map)['matches'] is List)
               ? ((payload['matchStats'] as Map)['matches'] as List)
                   .whereType<Map>()
-                  .map((item) => MatchGame.fromJson(Map<String, dynamic>.from(item)))
+                  .map((item) =>
+                      MatchGame.fromJson(Map<String, dynamic>.from(item)))
                   .toList()
               : <MatchGame>[])
           : <MatchGame>[];
@@ -251,40 +291,50 @@ class CloudProjectionRepository {
         final localId = matchMap[sourceMatch.id] ??
             _nextId(usedMatchIds, _max(usedMatchIds) + 1);
         matchMap[sourceMatch.id] = localId;
-        final usedLocalMatchPlayerIds = matchState.matches.expand((match) => match.players.map((player) => player.id)).toList();
+        final usedLocalMatchPlayerIds = matchState.matches
+            .expand((match) => match.players.map((player) => player.id))
+            .toList();
         final localMatchPlayers = <MatchPlayer>[];
         for (final sourcePlayer in sourceMatch.players) {
-          var localPlayerId = matchPlayerMap['${sourceMatch.id}:${sourcePlayer.id}'];
+          var localPlayerId =
+              matchPlayerMap['${sourceMatch.id}:${sourcePlayer.id}'];
           if (localPlayerId == null) {
-            localPlayerId = _nextId(usedLocalMatchPlayerIds, _max(usedLocalMatchPlayerIds) + 1);
-            matchPlayerMap['${sourceMatch.id}:${sourcePlayer.id}'] = localPlayerId;
+            localPlayerId = _nextId(
+                usedLocalMatchPlayerIds, _max(usedLocalMatchPlayerIds) + 1);
+            matchPlayerMap['${sourceMatch.id}:${sourcePlayer.id}'] =
+                localPlayerId;
           }
           localMatchPlayers.add(sourcePlayer.copyWith(
             id: localPlayerId,
             teamPlayerId: sourcePlayer.teamPlayerId == null
                 ? null
                 : teamPlayerMap[sourcePlayer.teamPlayerId],
-            sourceTeamId: sourcePlayer.sourceTeamId == null
-                ? null
-                : localTeamId,
+            sourceTeamId:
+                sourcePlayer.sourceTeamId == null ? null : localTeamId,
           ));
         }
         final localEvents = sourceMatch.events.map((event) {
           int? mapSourcePlayer(int sourceId) {
             final target = matchPlayerMap['${sourceMatch.id}:$sourceId'];
-              return target;
+            return target;
           }
+
           return event.copyWith(
-            playerId: event.playerId == null ? null : mapSourcePlayer(event.playerId!),
+            playerId: event.playerId == null
+                ? null
+                : mapSourcePlayer(event.playerId!),
             clearPlayerId: event.playerId == null,
-            playerIds: event.playerIds.map(mapSourcePlayer).whereType<int>().toList(),
+            playerIds:
+                event.playerIds.map(mapSourcePlayer).whereType<int>().toList(),
             replacedPlayerId: event.replacedPlayerId == null
                 ? null
                 : mapSourcePlayer(event.replacedPlayerId!),
             clearReplacedPlayerId: event.replacedPlayerId == null,
           );
         }).toList();
-        final existingMatch = matchState.matches.where((match) => match.id == localId).firstOrNull;
+        final existingMatch = matchState.matches
+            .where((match) => match.id == localId)
+            .firstOrNull;
         projectedMatches.add(sourceMatch.copyWith(
           id: localId,
           teamId: localTeamId,
@@ -296,18 +346,23 @@ class CloudProjectionRepository {
               : sourceMatch.stopwatchRunning,
         ));
       }
-      final projectedSourceMatchIds = projectedMatches.map((match) => match.id).toSet();
+      final projectedSourceMatchIds =
+          projectedMatches.map((match) => match.id).toSet();
       final remainingMatches = matchState.matches
           .where((match) => match.id != localTeamId)
-          .where((match) => !matchMap.values.contains(match.id) && !projectedSourceMatchIds.contains(match.id))
+          .where((match) =>
+              !matchMap.values.contains(match.id) &&
+              !projectedSourceMatchIds.contains(match.id))
           .toList();
 
-      final trainingUsedIds = trainingSessions.map((session) => session.id).toList();
+      final trainingUsedIds =
+          trainingSessions.map((session) => session.id).toList();
       final sourceTraining = payload['training'] is Map
           ? (((payload['training'] as Map)['sessions'] is List)
               ? ((payload['training'] as Map)['sessions'] as List)
                   .whereType<Map>()
-                  .map((item) => TrainingSession.fromJson(Map<String, dynamic>.from(item)))
+                  .map((item) =>
+                      TrainingSession.fromJson(Map<String, dynamic>.from(item)))
                   .toList()
               : <TrainingSession>[])
           : <TrainingSession>[];
@@ -340,7 +395,8 @@ class CloudProjectionRepository {
           attendance: sourceSession.attendance,
           comments: sourceSession.comments,
           attendancePlayerRoster: sourceSession.attendancePlayerRoster,
-          attendanceRosterInitialized: sourceSession.attendanceRosterInitialized,
+          attendanceRosterInitialized:
+              sourceSession.attendanceRosterInitialized,
           guests: sourceSession.guests,
           trainingPlanId: sourceSession.trainingPlanId == null
               ? null
@@ -357,7 +413,8 @@ class CloudProjectionRepository {
           ? (((payload['trainingPlans'] as Map)['plans'] is List)
               ? ((payload['trainingPlans'] as Map)['plans'] as List)
                   .whereType<Map>()
-                  .map((item) => TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
+                  .map((item) =>
+                      TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
                   .toList()
               : <TrainingPlan>[])
           : <TrainingPlan>[];
@@ -392,7 +449,8 @@ class CloudProjectionRepository {
           ? (((payload['trainingExercises'] as Map)['exercises'] is List)
               ? ((payload['trainingExercises'] as Map)['exercises'] as List)
                   .whereType<Map>()
-                  .map((item) => TrainingExercise.fromJson(Map<String, dynamic>.from(item)))
+                  .map((item) => TrainingExercise.fromJson(
+                      Map<String, dynamic>.from(item)))
                   .toList()
               : <TrainingExercise>[])
           : <TrainingExercise>[];
@@ -446,11 +504,14 @@ class CloudProjectionRepository {
       await _teamsStore.record('all').put(transaction, {
         'teams': teams.map((team) => team.toJson()).toList(),
       });
-      await _matchStore.record('match_stats').put(transaction, MatchStatsState(
-        matches: [...remainingMatches, ...projectedMatches],
-      ).toJson());
+      await _matchStore.record('match_stats').put(
+          transaction,
+          MatchStatsState(
+            matches: [...remainingMatches, ...projectedMatches],
+          ).toJson());
       await _trainingStore.record('sessions').put(transaction, {
-        'sessions': trainingSessions.map((session) => session.toJson()).toList(),
+        'sessions':
+            trainingSessions.map((session) => session.toJson()).toList(),
       });
       await _plansStore.record('plans').put(transaction, {
         'plans': plans.map((plan) => plan.toJson()).toList(),
@@ -466,13 +527,19 @@ class CloudProjectionRepository {
         'training': projectedTrainingIds,
         'plans': projectedPlanIds,
         'exercises': projectedExerciseIds,
-        'personMap': personMap.map((key, value) => MapEntry(key.toString(), value)),
-        'matchMap': matchMap.map((key, value) => MapEntry(key.toString(), value)),
-        'trainingMap': trainingMap.map((key, value) => MapEntry(key.toString(), value)),
+        'personMap':
+            personMap.map((key, value) => MapEntry(key.toString(), value)),
+        'matchMap':
+            matchMap.map((key, value) => MapEntry(key.toString(), value)),
+        'trainingMap':
+            trainingMap.map((key, value) => MapEntry(key.toString(), value)),
         'planMap': planMap.map((key, value) => MapEntry(key.toString(), value)),
-        'exerciseMap': exerciseMap.map((key, value) => MapEntry(key.toString(), value)),
-        'teamPlayerMap': teamPlayerMap.map((key, value) => MapEntry(key.toString(), value)),
-        'teamCoachMap': teamCoachMap.map((key, value) => MapEntry(key.toString(), value)),
+        'exerciseMap':
+            exerciseMap.map((key, value) => MapEntry(key.toString(), value)),
+        'teamPlayerMap':
+            teamPlayerMap.map((key, value) => MapEntry(key.toString(), value)),
+        'teamCoachMap':
+            teamCoachMap.map((key, value) => MapEntry(key.toString(), value)),
         'matchPlayerMap': matchPlayerMap,
         'sourceTeamId': sourceTeam.id,
         'revision': team.revision,
@@ -486,76 +553,132 @@ class CloudProjectionRepository {
       if (projection == null) return;
 
       final teamIds = (projection['teams'] is List)
-          ? (projection['teams'] as List).whereType<num>().map((id) => id.toInt()).toSet()
+          ? (projection['teams'] as List)
+              .whereType<num>()
+              .map((id) => id.toInt())
+              .toSet()
           : <int>{};
       final personIds = (projection['people'] is List)
-          ? (projection['people'] as List).whereType<num>().map((id) => id.toInt()).toSet()
+          ? (projection['people'] as List)
+              .whereType<num>()
+              .map((id) => id.toInt())
+              .toSet()
           : <int>{};
       final matchIds = (projection['matches'] is List)
-          ? (projection['matches'] as List).whereType<num>().map((id) => id.toInt()).toSet()
+          ? (projection['matches'] as List)
+              .whereType<num>()
+              .map((id) => id.toInt())
+              .toSet()
           : <int>{};
       final trainingIds = (projection['training'] is List)
-          ? (projection['training'] as List).whereType<num>().map((id) => id.toInt()).toSet()
+          ? (projection['training'] as List)
+              .whereType<num>()
+              .map((id) => id.toInt())
+              .toSet()
           : <int>{};
       final planIds = (projection['plans'] is List)
-          ? (projection['plans'] as List).whereType<num>().map((id) => id.toInt()).toSet()
+          ? (projection['plans'] as List)
+              .whereType<num>()
+              .map((id) => id.toInt())
+              .toSet()
           : <int>{};
       final exerciseIds = (projection['exercises'] is List)
-          ? (projection['exercises'] as List).whereType<num>().map((id) => id.toInt()).toSet()
+          ? (projection['exercises'] as List)
+              .whereType<num>()
+              .map((id) => id.toInt())
+              .toSet()
           : <int>{};
 
       final teamsData = await _teamsStore.record('all').get(transaction);
       final teams = teamsData?['teams'] is List
-          ? (teamsData!['teams'] as List).whereType<Map>().map((item) => Team.fromJson(Map<String, dynamic>.from(item))).toList()
+          ? (teamsData!['teams'] as List)
+              .whereType<Map>()
+              .map((item) => Team.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
           : <Team>[];
       teams.removeWhere((team) => teamIds.contains(team.id));
-      await _teamsStore.record('all').put(transaction, {'teams': teams.map((team) => team.toJson()).toList()});
+      await _teamsStore.record('all').put(
+          transaction, {'teams': teams.map((team) => team.toJson()).toList()});
 
       final remainingProjectionPeople = <int>{};
       for (final row in await _store.find(transaction)) {
         if (row.key == team.recordKey) continue;
         final ids = row.value['people'];
         if (ids is List) {
-          remainingProjectionPeople.addAll(ids.whereType<num>().map((id) => id.toInt()));
+          remainingProjectionPeople
+              .addAll(ids.whereType<num>().map((id) => id.toInt()));
         }
       }
       final peopleData = await _peopleStore.record('all').get(transaction);
       final people = peopleData?['people'] is List
-          ? (peopleData!['people'] as List).whereType<Map>().map((item) => LocalPerson.fromJson(Map<String, dynamic>.from(item))).toList()
+          ? (peopleData!['people'] as List)
+              .whereType<Map>()
+              .map((item) =>
+                  LocalPerson.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
           : <LocalPerson>[];
       people.removeWhere((person) =>
           personIds.contains(person.id) &&
           !remainingProjectionPeople.contains(person.id));
-      await _peopleStore.record('all').put(transaction, {'people': people.map((person) => person.toJson()).toList()});
+      await _peopleStore.record('all').put(transaction,
+          {'people': people.map((person) => person.toJson()).toList()});
 
-      final matchData = await _matchStore.record('match_stats').get(transaction);
+      final matchData =
+          await _matchStore.record('match_stats').get(transaction);
       final matchState = MatchStatsState.fromJson(matchData);
-      await _matchStore.record('match_stats').put(transaction, MatchStatsState(
-        matches: matchState.matches.where((match) => !matchIds.contains(match.id)).toList(),
-      ).toJson());
+      await _matchStore.record('match_stats').put(
+          transaction,
+          MatchStatsState(
+            matches: matchState.matches
+                .where((match) => !matchIds.contains(match.id))
+                .toList(),
+          ).toJson());
 
-      final trainingData = await _trainingStore.record('sessions').get(transaction);
+      final trainingData =
+          await _trainingStore.record('sessions').get(transaction);
       final trainingSessions = trainingData?['sessions'] is List
-          ? (trainingData!['sessions'] as List).whereType<Map>().map((item) => TrainingSession.fromJson(Map<String, dynamic>.from(item))).toList()
+          ? (trainingData!['sessions'] as List)
+              .whereType<Map>()
+              .map((item) =>
+                  TrainingSession.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
           : <TrainingSession>[];
       await _trainingStore.record('sessions').put(transaction, {
-        'sessions': trainingSessions.where((session) => !trainingIds.contains(session.id)).map((session) => session.toJson()).toList(),
+        'sessions': trainingSessions
+            .where((session) => !trainingIds.contains(session.id))
+            .map((session) => session.toJson())
+            .toList(),
       });
 
       final plansData = await _plansStore.record('plans').get(transaction);
       final plans = plansData?['plans'] is List
-          ? (plansData!['plans'] as List).whereType<Map>().map((item) => TrainingPlan.fromJson(Map<String, dynamic>.from(item))).toList()
+          ? (plansData!['plans'] as List)
+              .whereType<Map>()
+              .map((item) =>
+                  TrainingPlan.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
           : <TrainingPlan>[];
       await _plansStore.record('plans').put(transaction, {
-        'plans': plans.where((plan) => !planIds.contains(plan.id)).map((plan) => plan.toJson()).toList(),
+        'plans': plans
+            .where((plan) => !planIds.contains(plan.id))
+            .map((plan) => plan.toJson())
+            .toList(),
       });
 
-      final exercisesData = await _exercisesStore.record('exercises').get(transaction);
+      final exercisesData =
+          await _exercisesStore.record('exercises').get(transaction);
       final exercises = exercisesData?['exercises'] is List
-          ? (exercisesData!['exercises'] as List).whereType<Map>().map((item) => TrainingExercise.fromJson(Map<String, dynamic>.from(item))).toList()
+          ? (exercisesData!['exercises'] as List)
+              .whereType<Map>()
+              .map((item) =>
+                  TrainingExercise.fromJson(Map<String, dynamic>.from(item)))
+              .toList()
           : <TrainingExercise>[];
       await _exercisesStore.record('exercises').put(transaction, {
-        'exercises': exercises.where((exercise) => !exerciseIds.contains(exercise.id)).map((exercise) => exercise.toJson()).toList(),
+        'exercises': exercises
+            .where((exercise) => !exerciseIds.contains(exercise.id))
+            .map((exercise) => exercise.toJson())
+            .toList(),
       });
 
       await _store.record(team.recordKey).delete(transaction);
