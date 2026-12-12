@@ -519,6 +519,36 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('subscriber can create and reopen a local team', (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase =
+          await databaseFactoryMemory.openDatabase('subscriber-local-team');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      await reader.subscribe(published.id, server.readPIN!);
+      return readerDatabase;
+    });
+    final readerDatabase = prepared!;
+    addTearDown(readerDatabase.close);
+
+    await tester
+        .pumpWidget(MaterialApp(home: TeamsPage(database: readerDatabase)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('new-team-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('team-name-input')), 'Lokales Neues Team');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.arrow_back).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lokales Neues Team'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
       'QR input fills the link dialog but subscribes only after confirmation',
       (tester) async {

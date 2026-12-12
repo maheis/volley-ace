@@ -652,8 +652,34 @@ class TeamsRepository {
               .map((item) => Team.fromJson(Map<String, dynamic>.from(item)))
               .toList()
           : <Team>[];
-      for (final team in <Team>{...oldTeams, ...teams}) {
-        await CloudReadonlyGuard.assertEditable(_database, 'teams', team.id);
+      final addedLocalTeam = teams
+          .any((team) => !oldTeams.any((oldTeam) => oldTeam.id == team.id));
+      var localTeamChanged = false;
+      var readonlyTeamChanged = false;
+      var readonlyTeamPresent = false;
+      for (final team in oldTeams) {
+        final updated =
+            teams.where((candidate) => candidate.id == team.id).firstOrNull;
+        final changed = updated == null ||
+            updated.toJson().toString() != team.toJson().toString();
+        final readOnly =
+            await CloudReadonlyGuard.isReadOnly(_database, 'teams', team.id);
+        if (readOnly) {
+          readonlyTeamPresent = true;
+          if (changed) readonlyTeamChanged = true;
+        } else if (changed) {
+          localTeamChanged = true;
+        }
+      }
+      if (readonlyTeamChanged) {
+        for (final team in oldTeams) {
+          await CloudReadonlyGuard.assertEditable(_database, 'teams', team.id);
+        }
+      }
+      if (!addedLocalTeam && !localTeamChanged && readonlyTeamPresent) {
+        for (final team in oldTeams) {
+          await CloudReadonlyGuard.assertEditable(_database, 'teams', team.id);
+        }
       }
     }
     await _store.record(_recordKey).put(
@@ -717,6 +743,7 @@ class _TeamsPageState extends State<TeamsPage> {
   int? _selectedCoachId;
   int _nextTeamId = 1;
   bool _isLoaded = false;
+  Future<void> _persistQueue = Future<void>.value();
   bool _initialRouteApplied = false;
 
   static const List<String> _leagues = <String>[
@@ -805,7 +832,11 @@ class _TeamsPageState extends State<TeamsPage> {
     }
   }
 
-  Future<void> _persist() => _repository.save(_teams);
+  Future<void> _persist() {
+    final teams = List<Team>.from(_teams);
+    _persistQueue = _persistQueue.then((_) => _repository.save(teams));
+    return _persistQueue;
+  }
 
   Future<LocalPerson> _getOrCreatePerson(
     String name, {
@@ -927,7 +958,7 @@ class _TeamsPageState extends State<TeamsPage> {
         _activeSection = 'coach-stats';
       });
 
-  void _createTeam() {
+  Future<void> _createTeam() async {
     final team = Team(
       id: _nextTeamId++,
       name: '',
@@ -935,7 +966,8 @@ class _TeamsPageState extends State<TeamsPage> {
       coaches: const <TeamCoach>[],
     );
     _teams.add(team);
-    unawaited(_persist());
+    await _persist();
+    if (!mounted) return;
     _openTeam(team, section: 'info');
   }
 
@@ -956,7 +988,7 @@ class _TeamsPageState extends State<TeamsPage> {
       final index = _teams.indexWhere((team) => team.id == updated.id);
       _teams[index] = updated;
     });
-    unawaited(_persist());
+    await _persist();
   }
 
   Future<void> _removePlayer(Team team, TeamPlayer player) async {
@@ -1050,7 +1082,7 @@ class _TeamsPageState extends State<TeamsPage> {
       _selectedTeamId = null;
       _activeSection = null;
     });
-    unawaited(_persist());
+    await _persist();
   }
 
   void _clearPlayerForm() {
