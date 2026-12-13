@@ -309,7 +309,15 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] gesamt teilen button raus nach hauptscreen
 - [x] cloud-sync
   - [x] teamid zu kompliziert,vereinfachen oder teamnamen als alias?
+  - [ ] was ist wenn ich die freigabe aufhebe? was passiert bei den anderen clients?
+  - [ ] schreibend...
+  - [ ] zeige spielerid und globalid als eines anm, hänge global einfach dran
+  - [ ] teamid und passwort stehen lassen wenn ein fehler bei der eingabe war und keine daten gefunden werden können
+  - [ ] 
 - [x] automatisches update
+- [x] einzelspieler statistik auch in app wie bei export
+- [ ] keine gegnerpunkte bei einzelspielerstatistik
+- [ ] mannschaft oben vor spieler und unbekannt immer ganz unten
 
 ## Teams in der Cloud teilen
 

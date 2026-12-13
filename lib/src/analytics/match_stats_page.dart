@@ -5363,61 +5363,9 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              _PlayerCategoryStatsTable(
-                title: 'Punkte und Fehler pro Spieler',
-                pointTree: categoryStatisticsTree(
-                  match.events,
-                  statisticsMatch.players,
-                  kind: 'point',
-                ),
-                errorTree: categoryStatisticsTree(
-                  match.events,
-                  statisticsMatch.players,
-                  kind: 'error',
-                ),
-                players: statisticsMatch.players,
+              _PlayerGameCategoryTables(
+                matches: sourceMatches ?? <MatchGame>[statisticsMatch],
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'Zeitverlauf pro Spieler',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              for (final player in statisticsMatch.players) ...[
-                _TrendChartCard(
-                  title: player.name,
-                  samples: _trendSamples(
-                    match,
-                    playerId: player.id,
-                    sourceMatches: sourceMatches,
-                  ),
-                  timeoutMarkers: _timeoutMarkers(match),
-                  matchRanges: matchRanges,
-                  height: 180,
-                ),
-                if (sourceMatches != null && sourceMatches.length > 1) ...[
-                  const SizedBox(height: 8),
-                  _TrendChartCard(
-                    title: '${player.name} · Spielvergleich · je Partie ab 0',
-                    samples: matchPlayerTrendSamples(
-                      match,
-                      sourceMatches,
-                      player.id,
-                      resetPerMatch: true,
-                    ),
-                    timeoutMarkers: const <DateTime>[],
-                    matchRanges: matchRanges,
-                    comparisonMode: true,
-                    matchLabels: comparisonMatches
-                        .map((source) => source.opponentTeam.isEmpty
-                            ? _formatDateTime(source.matchDateTime)
-                            : source.opponentTeam)
-                        .toList(),
-                    height: 180,
-                  ),
-                ],
-                const SizedBox(height: 12),
-              ],
             ],
           ],
         ),
@@ -8155,8 +8103,82 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
   }
 }
 
+class _PlayerGameCategoryTables extends StatelessWidget {
+  const _PlayerGameCategoryTables({required this.matches});
+
+  final List<MatchGame> matches;
+
+  String _formatDateTime(DateTime value) =>
+      '${value.day.toString().padLeft(2, '0')}.${value.month.toString().padLeft(2, '0')}.${value.year}';
+
+  String _matchLabel(MatchGame match) {
+    final opponent =
+        match.opponentTeam.isEmpty ? 'Spiel' : 'vs. ${match.opponentTeam}';
+    return '$opponent · ${_formatDateTime(match.matchDateTime)}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          for (final match in matches)
+            for (final player in match.players)
+              Builder(builder: (context) {
+                final playerEvents = match.events
+                    .where((event) => event.scorerIds.contains(player.id))
+                    .toList();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    key: ValueKey(
+                        'player-game-category-section-${match.id}-${player.id}'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MatchStatsTrendChart(
+                        key: ValueKey(
+                            'player-game-chart-${match.id}-${player.id}'),
+                        title:
+                            '${player.name} · ${_matchLabel(match)} · Punkte und Fehler',
+                        samples: matchPlayerTrendSamples(
+                          match,
+                          [match],
+                          player.id,
+                        ),
+                        timeoutMarkers: match.events
+                            .where((event) => event.kind == 'timeout')
+                            .map((event) => event.occurredAt)
+                            .toList(),
+                        matchRanges: matchTimeRangesFor([match]),
+                        height: 180,
+                      ),
+                      const SizedBox(height: 8),
+                      _PlayerCategoryStatsTable(
+                        key: ValueKey(
+                            'player-game-tree-${match.id}-${player.id}'),
+                        title:
+                            '${player.name} · ${_matchLabel(match)} · Punkte und Fehler',
+                        pointTree: categoryStatisticsTree(
+                          playerEvents,
+                          [player],
+                          kind: 'point',
+                        ),
+                        errorTree: categoryStatisticsTree(
+                          playerEvents,
+                          [player],
+                          kind: 'error',
+                        ),
+                        players: [player],
+                      ),
+                    ],
+                  ),
+                );
+              }),
+        ],
+      );
+}
+
 class _PlayerCategoryStatsTable extends StatefulWidget {
   const _PlayerCategoryStatsTable({
+    super.key,
     required this.title,
     required this.pointTree,
     required this.errorTree,
@@ -8392,7 +8414,12 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
                                     child: Center(
                                       child: Text(
                                         '${(rows[index].kind == 'point' ? rows[index].node.pointsByPlayer : rows[index].node.errorsByPlayer)[player.id] ?? 0}',
-                                        style: _rowStyle(rows[index].node),
+                                        style: _rowStyle(rows[index].node)
+                                            .copyWith(
+                                          color: rows[index].kind == 'point'
+                                              ? Colors.green
+                                              : const Color(0xFFc62828),
+                                        ),
                                       ),
                                     ),
                                   ),

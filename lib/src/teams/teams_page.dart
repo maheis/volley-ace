@@ -1950,6 +1950,21 @@ class _TeamsPageState extends State<TeamsPage> {
             chartMatches,
             1,
           );
+    final comparisonSamples = chartMatches.length < 2
+        ? const <MatchTrendSample>[]
+        : matchPlayerTrendSamples(
+            combineMatchesForStatistics(chartMatches),
+            chartMatches,
+            1,
+            resetPerMatch: true,
+          );
+    final comparisonMatches = List<MatchGame>.from(chartMatches)
+      ..sort((first, second) => compareMatchesByGameTime(second, first));
+    final comparisonLabels = comparisonMatches
+        .map((match) => match.opponentTeam.isEmpty
+            ? _formatDate(match.matchDateTime)
+            : match.opponentTeam)
+        .toList();
     final chartTimeouts = chartMatches
         .expand((match) => match.events
             .where((event) => event.kind == 'timeout')
@@ -1995,6 +2010,18 @@ class _TeamsPageState extends State<TeamsPage> {
               height: 220,
             ),
             const SizedBox(height: 12),
+            if (comparisonSamples.isNotEmpty) ...[
+              MatchStatsTrendChart(
+                title: 'Spielvergleich · je Partie ab 0',
+                samples: comparisonSamples,
+                timeoutMarkers: const <DateTime>[],
+                matchRanges: matchTimeRangesFor(chartMatches),
+                comparisonMode: true,
+                matchLabels: comparisonLabels,
+                height: 220,
+              ),
+              const SizedBox(height: 12),
+            ],
             _MatchParticipationTable(
               games: games,
               onOpenMatch: _openPlayerMatch,
