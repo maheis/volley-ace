@@ -1163,7 +1163,6 @@ List<MatchTrendSample> matchPlayerTrendSamples(
           errors++;
         }
       }
-      if (event.isOpponentError) opponentErrors++;
       if (event.kind == 'point') {
         ourSetScore++;
       } else if (event.kind == 'error') {
@@ -6157,6 +6156,7 @@ class _TrendChartCard extends StatefulWidget {
     this.matchRanges = const <MatchTimeRange>[],
     this.comparisonMode = false,
     this.matchLabels = const <String>[],
+    this.showOpponentErrors = true,
     required this.height,
   });
 
@@ -6166,6 +6166,7 @@ class _TrendChartCard extends StatefulWidget {
   final List<MatchTimeRange> matchRanges;
   final bool comparisonMode;
   final List<String> matchLabels;
+  final bool showOpponentErrors;
   final double height;
 
   @override
@@ -6232,10 +6233,11 @@ class _TrendChartCardState extends State<_TrendChartCard> {
                   color: Color(0xFFe57373),
                   label: 'Fehler',
                 ),
-                const _TrendLegendDot(
-                  color: Color(0xFF64B5F6),
-                  label: 'Gegnerfehler',
-                ),
+                if (widget.showOpponentErrors)
+                  const _TrendLegendDot(
+                    color: Color(0xFF64B5F6),
+                    label: 'Gegnerfehler',
+                  ),
                 if (!widget.comparisonMode)
                   _TrendLegendLine(
                     color: Color(0xFFFFB74D),
@@ -6286,6 +6288,7 @@ class _TrendChartCardState extends State<_TrendChartCard> {
                               matchRanges: widget.matchRanges,
                               comparisonMode: widget.comparisonMode,
                               matchLabels: widget.matchLabels,
+                              showOpponentErrors: widget.showOpponentErrors,
                             ),
                             child: const SizedBox.expand(),
                           ),
@@ -6309,6 +6312,7 @@ class MatchStatsTrendChart extends StatelessWidget {
     this.matchRanges = const <MatchTimeRange>[],
     this.comparisonMode = false,
     this.matchLabels = const <String>[],
+    this.showOpponentErrors = true,
     required this.height,
   });
 
@@ -6318,6 +6322,7 @@ class MatchStatsTrendChart extends StatelessWidget {
   final List<MatchTimeRange> matchRanges;
   final bool comparisonMode;
   final List<String> matchLabels;
+  final bool showOpponentErrors;
   final double height;
 
   @override
@@ -6328,6 +6333,7 @@ class MatchStatsTrendChart extends StatelessWidget {
         matchRanges: matchRanges,
         comparisonMode: comparisonMode,
         matchLabels: matchLabels,
+        showOpponentErrors: showOpponentErrors,
         height: height,
       );
 }
@@ -6424,12 +6430,14 @@ class _TrendChartPainter extends CustomPainter {
     required this.matchRanges,
     required this.comparisonMode,
     required this.matchLabels,
+    required this.showOpponentErrors,
   });
 
   final List<MatchTrendSample> samples;
   final List<DateTime> timeoutMarkers;
   final List<MatchTimeRange> matchRanges;
   final bool comparisonMode;
+  final bool showOpponentErrors;
 
   final List<String> matchLabels;
 
@@ -6505,13 +6513,11 @@ class _TrendChartPainter extends CustomPainter {
     canvas.drawLine(chartRect.bottomLeft, chartRect.bottomRight, axisPaint);
 
     final maxValue = samples.fold<int>(0, (max, sample) {
-      return math.max(
-        max,
-        math.max(
-          math.max(sample.points, sample.errors),
-          sample.opponentErrors,
-        ),
-      );
+      final primary = math.max(sample.points, sample.errors);
+      final value = showOpponentErrors
+          ? math.max(primary, sample.opponentErrors)
+          : primary;
+      return math.max(max, value);
     });
     final maxY = math.max(1, maxValue);
 
@@ -6596,18 +6602,20 @@ class _TrendChartPainter extends CustomPainter {
               .toList(),
           const Color(0xFFe57373),
         );
-        paintSeries(
-          matchSamples
-              .map((sample) =>
-                  Offset(xForSample(sample), yFor(sample.opponentErrors)))
-              .toList(),
-          const Color(0xFF64B5F6),
-        );
+        if (showOpponentErrors)
+          paintSeries(
+            matchSamples
+                .map((sample) =>
+                    Offset(xForSample(sample), yFor(sample.opponentErrors)))
+                .toList(),
+            const Color(0xFF64B5F6),
+          );
       }
     } else {
       paintSeries(pointSeries, Colors.greenAccent);
       paintSeries(errorSeries, const Color(0xFFe57373));
-      paintSeries(opponentErrorSeries, const Color(0xFF64B5F6));
+      if (showOpponentErrors)
+        paintSeries(opponentErrorSeries, const Color(0xFF64B5F6));
     }
 
     final boundaryPaint = Paint()
@@ -8148,6 +8156,7 @@ class _PlayerGameCategoryTables extends StatelessWidget {
                             .map((event) => event.occurredAt)
                             .toList(),
                         matchRanges: matchTimeRangesFor([match]),
+                        showOpponentErrors: false,
                         height: 180,
                       ),
                       const SizedBox(height: 8),

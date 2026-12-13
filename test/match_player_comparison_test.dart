@@ -76,7 +76,7 @@ void main() {
     ]);
     expect(matchComparisonTrendSamples([match]).last.opponentErrors, 5);
     final playerTrend = matchPlayerTrendSamples(match, [match], 4).last;
-    expect(playerTrend.opponentErrors, 5);
+    expect(playerTrend.opponentErrors, 0);
     expect(playerTrend.points, 5);
     expect(playerTrend.errors, 1);
   });
@@ -132,13 +132,40 @@ void main() {
       expect(segment.first.opponentErrors, 0);
       expect(segment.last.points, matchIndex < 2 ? 1 : 0);
       expect(segment.last.errors, matchIndex < 2 ? 1 : 0);
-      expect(segment.last.opponentErrors, matchIndex == 0 ? 1 : 0);
+      expect(segment.last.opponentErrors, 0);
       expect(segment.first.playerInMatchRoster, matchIndex < 2);
     }
     final cumulative = matchPlayerTrendSamples(combined, matches, playerId);
     expect(cumulative.last.points, 2);
     expect(cumulative.last.errors, 2);
-    expect(cumulative.last.opponentErrors, 1);
+    expect(cumulative.last.opponentErrors, 0);
+  });
+
+  testWidgets('player chart hides opponent errors but total chart keeps legend',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(children: [
+            const MatchStatsTrendChart(
+              title: 'Einzelspieler-Test',
+              samples: <MatchTrendSample>[],
+              timeoutMarkers: <DateTime>[],
+              showOpponentErrors: false,
+              height: 180,
+            ),
+            const MatchStatsTrendChart(
+              title: 'Gesamt-Test',
+              samples: <MatchTrendSample>[],
+              timeoutMarkers: <DateTime>[],
+              height: 180,
+            ),
+          ]),
+        ),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('Gegnerfehler'), findsOneWidget);
   });
 
   testWidgets('player chart marks only personal and shared scoring actions',

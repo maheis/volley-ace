@@ -316,8 +316,10 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [ ] 
 - [x] automatisches update
 - [x] einzelspieler statistik auch in app wie bei export
-- [ ] keine gegnerpunkte bei einzelspielerstatistik
+- [x] keine gegnerfehler bei einzelspielerdiagramm
 - [ ] mannschaft oben vor spieler und unbekannt immer ganz unten
+- [ ] gegnerfehler auch als tabelle
+- [ ] bei mehrfach auswahl, geht jetzt 
 
 ## Teams in der Cloud teilen
 
