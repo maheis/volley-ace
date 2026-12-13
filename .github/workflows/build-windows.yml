@@ -14,6 +14,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+
+      - name: Install unzip for Flutter setup
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw "unzip is not available on PATH"
+          }
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
