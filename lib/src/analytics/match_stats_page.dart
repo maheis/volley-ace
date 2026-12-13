@@ -8230,7 +8230,9 @@ class _PlayerGameCategoryTables extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         children: [
           for (final match in matches)
-            for (final player in match.players)
+            for (final player
+                in List<MatchPlayer>.from(match.players)
+                  ..sort(compareStatisticsPlayers))
               Builder(builder: (context) {
                 final playerEvents = match.events
                     .where((event) => event.scorerIds.contains(player.id))
