@@ -1060,16 +1060,7 @@ List<MatchTrendSample> matchPlayerTrendSamples(
           nameMatches(event.replacedPlayerName, event.replacedPlayerNumber);
     }
 
-    final rotationRostered = rotation?.left.players.any((player) =>
-            player.name.trim().toLowerCase() ==
-                combinedPlayer.name.trim().toLowerCase() &&
-            (player.number == null ||
-                player.number == combinedPlayer.number)) ==
-        true;
     final hasRecordedParticipation = events.any(eventBelongsToPlayer);
-    final playerInMatchRoster = rotation == null
-        ? sourcePlayer != null || hasRecordedParticipation
-        : rotationRostered || hasRecordedParticipation;
 
     Set<int> playerIdsOnCourt(RotationTeamState? team) {
       if (team == null) return <int>{};
@@ -1091,6 +1082,21 @@ List<MatchTrendSample> matchPlayerTrendSamples(
     }
 
     final initialOnCourtPlayerIds = playerIdsOnCourt(rotation?.left);
+    final wasEverOnCourt = sourcePlayer != null &&
+        (initialOnCourtPlayerIds.contains(sourcePlayer.id) ||
+            events.any((event) {
+              if (event.kind == 'substitution' &&
+                  event.playerId == sourcePlayer.id) {
+                return true;
+              }
+              return event.kind == 'lineup' &&
+                  event.rotationState != null &&
+                  playerIdsOnCourt(event.rotationState!.left)
+                      .contains(sourcePlayer.id);
+            }));
+    final playerInMatchRoster = rotation == null
+        ? sourcePlayer != null || hasRecordedParticipation
+        : wasEverOnCourt || hasRecordedParticipation;
     var onCourtPlayerIds = Set<int>.from(initialOnCourtPlayerIds);
     final playedInSet = <int, bool>{};
     var ourSetScore = 0;
@@ -5406,6 +5412,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
               const SizedBox(height: 8),
               _PlayerGameCategoryTables(
                 matches: <MatchGame>[statisticsMatch],
+                sourceMatches: sourceMatches,
               ),
             ],
             if (sourceMatches != null && sourceMatches.length > 1) ...[
@@ -8213,9 +8220,13 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
 }
 
 class _PlayerGameCategoryTables extends StatelessWidget {
-  const _PlayerGameCategoryTables({required this.matches});
+  const _PlayerGameCategoryTables({
+    required this.matches,
+    this.sourceMatches,
+  });
 
   final List<MatchGame> matches;
+  final List<MatchGame>? sourceMatches;
 
   String _formatDateTime(DateTime value) =>
       '${value.day.toString().padLeft(2, '0')}.${value.month.toString().padLeft(2, '0')}.${value.year}';
@@ -8234,8 +8245,20 @@ class _PlayerGameCategoryTables extends StatelessWidget {
                 in List<MatchPlayer>.from(match.players)
                   ..sort(compareStatisticsPlayers))
               Builder(builder: (context) {
+                final isMatchComparison =
+                    sourceMatches != null && sourceMatches!.length > 1;
+                final trendMatches =
+                    isMatchComparison ? sourceMatches! : <MatchGame>[match];
+                final orderedTrendMatches = List<MatchGame>.from(trendMatches)
+                  ..sort((first, second) =>
+                      compareMatchesByGameTime(second, first));
                 final playerEvents = match.events
                     .where((event) => event.scorerIds.contains(player.id))
+                    .toList();
+                final timeoutMarkers = trendMatches
+                    .expand((source) => source.events
+                        .where((event) => event.kind == 'timeout')
+                        .map((event) => event.occurredAt))
                     .toList();
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
@@ -8247,18 +8270,25 @@ class _PlayerGameCategoryTables extends StatelessWidget {
                       MatchStatsTrendChart(
                         key: ValueKey(
                             'player-game-chart-${match.id}-${player.id}'),
-                        title:
-                            '${player.name} · ${_matchLabel(match)} · Punkte und Fehler',
+                        title: isMatchComparison
+                            ? '${player.name} · Spielvergleich · je Partie ab 0'
+                            : '${player.name} · ${_matchLabel(match)} · Punkte und Fehler',
                         samples: matchPlayerTrendSamples(
                           match,
-                          [match],
+                          trendMatches,
                           player.id,
+                          resetPerMatch: isMatchComparison,
                         ),
-                        timeoutMarkers: match.events
-                            .where((event) => event.kind == 'timeout')
-                            .map((event) => event.occurredAt)
-                            .toList(),
-                        matchRanges: matchTimeRangesFor([match]),
+                        timeoutMarkers: timeoutMarkers,
+                        matchRanges: matchTimeRangesFor(trendMatches),
+                        comparisonMode: isMatchComparison,
+                        matchLabels: isMatchComparison
+                            ? orderedTrendMatches
+                                .map((source) => source.opponentTeam.isEmpty
+                                    ? _formatDateTime(source.matchDateTime)
+                                    : source.opponentTeam)
+                                .toList()
+                            : const <String>[],
                         showOpponentErrors: false,
                         height: 180,
                       ),

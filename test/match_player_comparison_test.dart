@@ -114,6 +114,80 @@ void main() {
     expect(samples.any((sample) => sample.playerOnCourt == true), isFalse);
   });
 
+  test('multi-match player status marks unused bench match red', () {
+    final start = DateTime(2026, 12, 6, 18);
+    MatchGame match(int id, {required bool onCourt}) {
+      final time = start.add(Duration(days: id));
+      final matchPlayerId = id * 10;
+      return MatchGame(
+        id: id,
+        createdAt: time,
+        location: 'Halle',
+        opponentTeam: 'Gegner $id',
+        matchDateTime: time,
+        matchTag: '',
+        matchType: 'Liga',
+        players: [
+          MatchPlayer(id: matchPlayerId, name: 'Nana', number: 7),
+        ],
+        rotationSetup: ScoreboardRotationState(
+          league: 'U18',
+          left: RotationTeamState(
+            name: 'Team Rot',
+            players: [
+              RotationPlayer(
+                id: 'match-$matchPlayerId',
+                name: 'Nana',
+                number: 7,
+              ),
+            ],
+            positions: onCourt ? ['match-$matchPlayerId'] : const [],
+          ),
+          right: const RotationTeamState(),
+          servingSide: 1,
+        ),
+        events: onCourt
+            ? [
+                MatchEvent(
+                  id: 1,
+                  playerId: matchPlayerId,
+                  playerName: 'Nana',
+                  playerNumber: 7,
+                  kind: 'point',
+                  category: 'Angriff',
+                  occurredAt: time.add(const Duration(minutes: 1)),
+                ),
+              ]
+            : const [],
+      );
+    }
+
+    final matches = [
+      match(0, onCourt: true),
+      match(1, onCourt: false),
+      match(2, onCourt: true),
+    ];
+    final combined = combineMatchesForStatistics(matches);
+    final nanaId = combined.players.single.id;
+    final samples = matchPlayerTrendSamples(
+      combined,
+      matches,
+      nanaId,
+      resetPerMatch: true,
+    );
+
+    for (final matchIndex in [0, 1, 2]) {
+      final matchSamples =
+          samples.where((sample) => sample.matchIndex == matchIndex).toList();
+      expect(matchSamples, isNotEmpty);
+      expect(
+        matchSamples
+            .every((sample) => sample.playerInMatchRoster == (matchIndex != 1)),
+        isTrue,
+      );
+    }
+  });
+
   test('set and match end markers use gray and blue colors', () {
     expect(const Color(0xFF9E9E9E), const Color(0xFF9E9E9E));
     expect(const Color(0xFF64B5F6), const Color(0xFF64B5F6));
@@ -365,6 +439,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('match-row-2')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('match-row-3')));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('multi-match-statistics-button')),
     );
@@ -373,16 +449,37 @@ void main() {
         find.byKey(const ValueKey('combined-player-summary'));
     expect(combinedSummary, findsOneWidget);
 
-    for (final match in [matches[1], matches[2]]) {
+    for (final match in matches) {
       expect(
         find.byKey(ValueKey('individual-match-stats-${match.id}')),
         findsOneWidget,
       );
     }
     final firstIndividual = tester.getTopLeft(
-        find.byKey(ValueKey('individual-match-stats-${matches[1].id}')));
+        find.byKey(ValueKey('individual-match-stats-${matches[0].id}')));
     final summaryPosition = tester.getTopLeft(combinedSummary);
     expect(summaryPosition.dy, lessThan(firstIndividual.dy));
+    final playerChart = tester.widget<MatchStatsTrendChart>(
+      find.byKey(ValueKey('player-game-chart--1-$playerId')),
+    );
+    expect(playerChart.comparisonMode, isTrue);
+    expect(
+      playerChart.samples.map((sample) => sample.matchIndex).toSet(),
+      {0, 1, 2},
+    );
+    final absentMatchSamples =
+        playerChart.samples.where((sample) => sample.matchIndex == 2);
+    expect(
+      absentMatchSamples.every((sample) => sample.playerInMatchRoster == false),
+      isTrue,
+    );
+    for (final matchIndex in [0, 1, 2]) {
+      final samples = playerChart.samples
+          .where((sample) => sample.matchIndex == matchIndex)
+          .toList();
+      expect(samples.first.points, 0);
+      expect(samples.first.errors, 0);
+    }
     expect(tester.takeException(), isNull);
   });
 
