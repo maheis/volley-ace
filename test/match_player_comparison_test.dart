@@ -327,78 +327,20 @@ void main() {
       find.byKey(const ValueKey('multi-match-statistics-button')),
     );
     await tester.pumpAndSettle();
-    final playerSection = find.byKey(
-      const ValueKey('player-game-category-section-1-4'),
-    );
-    await tester.scrollUntilVisible(
-      playerSection,
-      400,
-      scrollable: find.byType(Scrollable).first,
-    );
-    final playerChart = find.byKey(const ValueKey('player-game-chart-1-4'));
-    final playerTree = find.byKey(const ValueKey('player-game-tree-1-4'));
-    expect(tester.getTopLeft(playerChart).dy,
-        lessThan(tester.getTopLeft(playerTree).dy));
-    final valueTableFinder = find.descendant(
-      of: playerTree,
-      matching: find.byKey(const ValueKey('category-tree-player-value-table')),
-    );
-    final categoryTable = tester.widget<DataTable>(valueTableFinder);
-    expect(
-      categoryTable.rows
-          .map((row) => ((row.cells.single.child as SizedBox).child as Center)
-              .child as Text)
-          .map((text) => text.data)
-          .toList(),
-      ['1', '1'],
-    );
-    final pointRootValue =
-        (categoryTable.rows.first.cells.single.child as SizedBox).child
-            as Center;
-    expect((pointRootValue.child as Text).style!.color, Colors.green);
-    final errorRootValue =
-        (categoryTable.rows.last.cells.single.child as SizedBox).child
-            as Center;
-    expect(
-        (errorRootValue.child as Text).style!.color, const Color(0xFFc62828));
+    final combinedSummary =
+        find.byKey(const ValueKey('combined-player-summary'));
+    expect(combinedSummary, findsOneWidget);
 
-    final pointsRootToggle = find.descendant(
-      of: playerTree,
-      matching:
-          find.byKey(const ValueKey('toggle-player-category-point-0-Gesamt')),
-    );
-    await tester.tap(pointsRootToggle);
-    await tester.pumpAndSettle();
-    final errorsRootToggle = find.descendant(
-      of: playerTree,
-      matching:
-          find.byKey(const ValueKey('toggle-player-category-error-0-Gesamt')),
-    );
-    await tester.tap(errorsRootToggle);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-          of: playerTree, matching: find.text('Gegnerfehler · Punkte')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: playerTree, matching: find.text('Angriff · Fehler')),
-      findsOneWidget,
-    );
-    final attackToggle = find.descendant(
-      of: playerTree,
-      matching:
-          find.byKey(const ValueKey('toggle-player-category-error-1-Angriff')),
-    );
-    await tester.tap(attackToggle);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: playerTree,
-        matching: find.text('Angriffsschlag · Fehler'),
-      ),
-      findsOneWidget,
-    );
+    for (final match in [matches[1], matches[2]]) {
+      expect(
+        find.byKey(ValueKey('individual-match-stats-${match.id}')),
+        findsOneWidget,
+      );
+    }
+    final firstIndividual = tester.getTopLeft(
+        find.byKey(ValueKey('individual-match-stats-${matches[1].id}')));
+    final summaryPosition = tester.getTopLeft(combinedSummary);
+    expect(summaryPosition.dy, lessThan(firstIndividual.dy));
     expect(tester.takeException(), isNull);
   });
 

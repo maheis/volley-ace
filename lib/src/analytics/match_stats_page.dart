@@ -5400,16 +5400,61 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
             if (statisticsMatch.players.isNotEmpty) ...[
               const Text(
                 'Spielerübersicht',
+                key: ValueKey('combined-player-summary'),
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
               _PlayerGameCategoryTables(
-                matches: sourceMatches ?? <MatchGame>[statisticsMatch],
+                matches: <MatchGame>[statisticsMatch],
               ),
+            ],
+            if (sourceMatches != null && sourceMatches.length > 1) ...[
+              const SizedBox(height: 20),
+              const Text(
+                'Einzelspiele',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              for (final sourceMatch in sourceMatches)
+                Card(
+                  key: ValueKey('individual-match-stats-${sourceMatch.id}'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          sourceMatch.opponentTeam.isEmpty
+                              ? 'Einzelspiel'
+                              : 'Einzelspiel · ${sourceMatch.opponentTeam}',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildIndividualMatchPlayerStats(sourceMatch),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildIndividualMatchPlayerStats(MatchGame match) {
+    final playerMatch = _matchWithAggregateScorerRows(match);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (playerMatch.players.isEmpty)
+          const Text('Keine Spielerdaten erfasst.')
+        else
+          _PlayerGameCategoryTables(matches: [playerMatch]),
+      ],
     );
   }
 
