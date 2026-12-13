@@ -5317,6 +5317,15 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                     color: const Color(0xFFc62828),
                   ),
                 ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _StatisticsTotalCard(
+                    key: const ValueKey('statistics-total-opponent-errors'),
+                    title: 'Gegnerfehler gesamt',
+                    value: opponentErrorEvents.length,
+                    color: const Color(0xFF64B5F6),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 12),

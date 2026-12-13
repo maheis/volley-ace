@@ -319,6 +319,8 @@ void main() {
         find.byKey(const ValueKey('statistics-total-points'));
     final errorsTotalCard =
         find.byKey(const ValueKey('statistics-total-errors'));
+    final opponentErrorsTotalCard =
+        find.byKey(const ValueKey('statistics-total-opponent-errors'));
     final totalPointsCard =
         find.byKey(const ValueKey('category-tree-stats-point-Punkte gesamt'));
     final totalErrorsCard =
@@ -331,10 +333,19 @@ void main() {
     expect(opponentErrorCard, findsOneWidget);
     expect(pointsTotalCard, findsOneWidget);
     expect(errorsTotalCard, findsOneWidget);
+    expect(opponentErrorsTotalCard, findsOneWidget);
     expect(find.byKey(const ValueKey('statistics-total-value-Punkte gesamt')),
         findsOneWidget);
     expect(find.byKey(const ValueKey('statistics-total-value-Fehler gesamt')),
         findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(
+            const ValueKey('statistics-total-value-Gegnerfehler gesamt'),
+          ))
+          .data,
+      '0',
+    );
     expect(
       tester
           .widget<Text>(find.byKey(
@@ -354,6 +365,10 @@ void main() {
     expect(
       tester.getTopLeft(totalPointsCard).dx,
       lessThan(tester.getTopLeft(totalErrorsCard).dx),
+    );
+    expect(
+      tester.getTopLeft(totalErrorsCard).dx,
+      lessThan(tester.getTopLeft(opponentErrorsTotalCard).dx),
     );
     expect(find.text('Punkte gesamt'), findsWidgets);
     expect(find.text('Fehler gesamt'), findsWidgets);
