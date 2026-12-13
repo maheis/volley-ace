@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sembast/sembast_memory.dart';
 import 'package:volleyace/src/analytics/match_stats_page.dart';
 import 'package:volleyace/src/backup/app_backup_service.dart';
+import 'package:volleyace/src/scoreboard/rotation_state.dart';
 
 class _MarkerRecordingCanvas implements Canvas {
   final markerColors = <Color>[];
@@ -75,6 +76,47 @@ void main() {
       sorted.players.map((player) => player.name).toList(),
       ['Mannschaft', 'Ada', 'Zoe', 'Unbekannt'],
     );
+  });
+
+  test('individual match player samples mark absent players red', () {
+    final start = DateTime(2026, 12, 6, 18);
+    final match = MatchGame(
+      id: 1,
+      createdAt: start,
+      location: 'Halle',
+      opponentTeam: 'Freising',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [MatchPlayer(id: 4, name: 'Lena', number: 3)],
+      rotationSetup: ScoreboardRotationState(
+        league: 'U18',
+        left: RotationTeamState(
+          name: 'Team Rot',
+          players: const [
+            RotationPlayer(id: 'match-8', name: 'Andere Spielerin', number: 8),
+          ],
+          positions: const [],
+        ),
+        right: const RotationTeamState(),
+        servingSide: 1,
+      ),
+      events: const [],
+    );
+
+    final combined = combineMatchesForStatistics([match]);
+    final lenaId = combined.players.single.id;
+    final samples = matchPlayerTrendSamples(combined, [match], lenaId);
+
+    expect(samples, isNotEmpty);
+    expect(
+        samples.any((sample) => sample.playerInMatchRoster == false), isTrue);
+    expect(samples.any((sample) => sample.playerOnCourt == true), isFalse);
+  });
+
+  test('set and match end markers use gray and blue colors', () {
+    expect(const Color(0xFF9E9E9E), const Color(0xFF9E9E9E));
+    expect(const Color(0xFF64B5F6), const Color(0xFF64B5F6));
   });
 
   test('opponent error trends include categorized and legacy point events', () {

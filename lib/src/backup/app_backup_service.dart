@@ -1555,20 +1555,24 @@ class AppBackupService {
       if (sample.playerOnCourt == true) return pdf.PdfColor(0.82, 0.93, 0.82);
       return sample.playerInMatchRoster!
           ? pdf.PdfColor(1, 0.94, 0.7)
-          : pdf.PdfColor(0.96, 0.82, 0.82);
+          : pdf.PdfColor(0.90, 0.22, 0.22);
     }
 
-    pw.Widget markerLegend({required String label, bool doubleLine = false}) =>
+    pw.Widget markerLegend({
+      required String label,
+      bool doubleLine = false,
+      pdf.PdfColor color = pdf.PdfColors.grey800,
+    }) =>
         pw.Row(
           mainAxisSize: pw.MainAxisSize.min,
           children: [
-            pw.Container(width: 2.5, height: 9, color: pdf.PdfColors.grey800),
+            pw.Container(width: 2.5, height: 9, color: color),
             if (doubleLine) ...[
               pw.SizedBox(width: 2),
               pw.Container(
                 width: 2.5,
                 height: 9,
-                color: pdf.PdfColors.grey800,
+                color: color,
               ),
             ],
             pw.SizedBox(width: 4),
@@ -1685,7 +1689,9 @@ class AppBackupService {
                 pw.PointChartValue(x + offset, 0),
                 pw.PointChartValue(x + offset, math.max(1, maxValue)),
               ],
-              color: pdf.PdfColors.grey800,
+              color: sample.endsMatch
+                  ? pdf.PdfColor(0.39, 0.71, 0.96)
+                  : pdf.PdfColor(0.62, 0.62, 0.62),
               lineWidth: 2,
               drawPoints: false,
               isCurved: false,
@@ -1751,12 +1757,19 @@ class AppBackupService {
                   _chartLegend(pdf.PdfColor(1, 0.94, 0.7), 'Bank · gespielt'),
                   pw.SizedBox(width: 8),
                   _chartLegend(
-                      pdf.PdfColor(0.96, 0.82, 0.82), 'Nicht eingesetzt'),
+                      pdf.PdfColor(0.90, 0.22, 0.22), 'Nicht eingesetzt'),
                   pw.SizedBox(width: 12),
                 ],
-                markerLegend(label: 'Satzende'),
+                markerLegend(
+                  label: 'Satzende',
+                  color: pdf.PdfColor(0.62, 0.62, 0.62),
+                ),
                 pw.SizedBox(width: 8),
-                markerLegend(label: 'Spielende', doubleLine: true),
+                markerLegend(
+                  label: 'Spielende',
+                  doubleLine: true,
+                  color: pdf.PdfColor(0.39, 0.71, 0.96),
+                ),
               ],
             ),
           ],
@@ -1839,19 +1852,19 @@ class AppBackupService {
                                     children: [
                                       pw.Container(
                                         width: 2.5,
-                                        color: pdf.PdfColors.grey800,
+                                        color: pdf.PdfColor(0.39, 0.71, 0.96),
                                       ),
                                       pw.SizedBox(width: 2),
                                       pw.Container(
                                         width: 2.5,
-                                        color: pdf.PdfColors.grey800,
+                                        color: pdf.PdfColor(0.39, 0.71, 0.96),
                                       ),
                                     ],
                                   )
                                 : samples[index].endsSet
                                     ? pw.Container(
                                         width: 2.5,
-                                        color: pdf.PdfColors.grey800,
+                                        color: pdf.PdfColor(0.62, 0.62, 0.62),
                                       )
                                     : null,
                           ),

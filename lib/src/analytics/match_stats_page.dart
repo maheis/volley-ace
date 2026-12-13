@@ -5447,13 +5447,19 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
 
   Widget _buildIndividualMatchPlayerStats(MatchGame match) {
     final playerMatch = _matchWithAggregateScorerRows(match);
+    if (playerMatch.players.isEmpty) {
+      return const Text('Keine Spielerdaten erfasst.');
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (playerMatch.players.isEmpty)
-          const Text('Keine Spielerdaten erfasst.')
-        else
-          _PlayerGameCategoryTables(matches: [playerMatch]),
+        const Text(
+          'Spielerzusammenfassung',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        _PlayerGameCategoryTables(matches: [playerMatch]),
       ],
     );
   }
@@ -6330,11 +6336,11 @@ class _TrendChartCardState extends State<_TrendChartCard> {
                     label: 'Auszeit',
                   ),
                 const _TrendLegendLine(
-                  color: Color(0xFF424242),
+                  color: Color(0xFF9E9E9E),
                   label: 'Satzende',
                 ),
                 const _TrendLegendDoubleLine(
-                  color: Color(0xFF424242),
+                  color: Color(0xFF64B5F6),
                   label: 'Spielende',
                 ),
                 if (hasPlayerStatus) ...[
@@ -6704,8 +6710,11 @@ class _TrendChartPainter extends CustomPainter {
         paintSeries(opponentErrorSeries, const Color(0xFF64B5F6));
     }
 
-    final boundaryPaint = Paint()
-      ..color = const Color(0xFF424242).withValues(alpha: 0.9)
+    final setEndPaint = Paint()
+      ..color = const Color(0xFF9E9E9E)
+      ..strokeWidth = 3;
+    final matchEndPaint = Paint()
+      ..color = const Color(0xFF64B5F6)
       ..strokeWidth = 3;
     for (final sample in samples) {
       if (sample.endsMatch) {
@@ -6713,19 +6722,19 @@ class _TrendChartPainter extends CustomPainter {
         canvas.drawLine(
           Offset(x - 3, chartRect.top),
           Offset(x - 3, chartRect.bottom),
-          boundaryPaint,
+          matchEndPaint,
         );
         canvas.drawLine(
           Offset(x + 3, chartRect.top),
           Offset(x + 3, chartRect.bottom),
-          boundaryPaint,
+          matchEndPaint,
         );
       } else if (sample.endsSet) {
         final x = xForSample(sample);
         canvas.drawLine(
           Offset(x, chartRect.top),
           Offset(x, chartRect.bottom),
-          boundaryPaint,
+          setEndPaint,
         );
       }
     }
