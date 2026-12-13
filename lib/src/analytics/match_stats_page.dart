@@ -1311,6 +1311,29 @@ double compressedMatchTimelinePosition(
   return offset;
 }
 
+int compareStatisticsPlayers(MatchPlayer first, MatchPlayer second) {
+  int rank(MatchPlayer player) {
+    if (player.id == _teamScorerId ||
+        player.name.trim().toLowerCase() == 'mannschaft') {
+      return 0;
+    }
+    if (player.id == _unknownScorerId ||
+        player.name.trim().toLowerCase() == 'unbekannt') {
+      return 2;
+    }
+    return 1;
+  }
+
+  final rankComparison = rank(first).compareTo(rank(second));
+  if (rankComparison != 0) return rankComparison;
+  if (rank(first) == 1) {
+    return first.name.trim().toLowerCase().compareTo(
+          second.name.trim().toLowerCase(),
+        );
+  }
+  return 0;
+}
+
 MatchGame combineMatchesForStatistics(List<MatchGame> matches) {
   if (matches.isEmpty) {
     throw ArgumentError.value(matches, 'matches', 'Must not be empty');
@@ -1390,6 +1413,7 @@ MatchGame combineMatchesForStatistics(List<MatchGame> matches) {
     }
   }
 
+  combinedPlayers.sort(compareStatisticsPlayers);
   final firstMatch = matches.first;
   return MatchGame(
     id: -1,
@@ -8034,7 +8058,9 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                         if (widget.totalsOnly)
                           const DataColumn(label: Text('Gesamt'), numeric: true)
                         else ...[
-                          for (final player in widget.players)
+                          for (final player
+                              in List<MatchPlayer>.from(widget.players)
+                                ..sort(compareStatisticsPlayers))
                             DataColumn(
                               label: Text(player.id == -1
                                   ? 'Unbekannt'
@@ -8065,7 +8091,9 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
                                   ),
                                 )
                               else ...[
-                                for (final player in widget.players)
+                                for (final player
+                                    in List<MatchPlayer>.from(widget.players)
+                                      ..sort(compareStatisticsPlayers))
                                   DataCell(
                                     SizedBox(
                                       height: rowHeights[index],
@@ -8401,7 +8429,9 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
                       dataRowMinHeight: 48,
                       dataRowMaxHeight: double.infinity,
                       columns: [
-                        for (final player in widget.players)
+                        for (final player
+                            in List<MatchPlayer>.from(widget.players)
+                              ..sort(compareStatisticsPlayers))
                           DataColumn(
                             label: Text(player.id == -1
                                 ? 'Unbekannt'
@@ -8416,7 +8446,9 @@ class _PlayerCategoryStatsTableState extends State<_PlayerCategoryStatsTable> {
                         for (var index = 0; index < rows.length; index++)
                           DataRow(
                             cells: [
-                              for (final player in widget.players)
+                              for (final player
+                                  in List<MatchPlayer>.from(widget.players)
+                                    ..sort(compareStatisticsPlayers))
                                 DataCell(
                                   SizedBox(
                                     height: rowHeights[index],

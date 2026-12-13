@@ -51,6 +51,32 @@ void main() {
   final combined = combineMatchesForStatistics(matches);
   final playerId = combined.players.single.id;
 
+  test('combined statistics sort team first and unknown last', () {
+    final sorted = combineMatchesForStatistics([
+      MatchGame(
+        id: 1,
+        createdAt: DateTime(2026, 11, 1, 18),
+        location: 'Halle',
+        opponentTeam: 'Gegner',
+        matchDateTime: DateTime(2026, 11, 1, 18),
+        matchTag: '',
+        matchType: 'Liga',
+        players: const [
+          MatchPlayer(id: 1, name: 'Zoe', number: 3),
+          MatchPlayer(id: 2, name: 'Ada', number: 7),
+          MatchPlayer(id: -2, name: 'Mannschaft', number: 0),
+          MatchPlayer(id: -1, name: 'Unbekannt', number: 0),
+        ],
+        events: const [],
+      ),
+    ]);
+
+    expect(
+      sorted.players.map((player) => player.name).toList(),
+      ['Mannschaft', 'Ada', 'Zoe', 'Unbekannt'],
+    );
+  });
+
   test('opponent error trends include categorized and legacy point events', () {
     final time = DateTime(2026, 11, 1, 18);
     MatchEvent event(int id, String category,
