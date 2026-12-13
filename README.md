@@ -283,8 +283,8 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [ ] Spieler/Trainer Statistik muss über alle Mannschaften hinweg möglich sein und angezeigt werden.
 - [x] satzende soll automatisch erkannt werden?!
 - [ ] html export
-- [ ] aufklappbare inapp statistik
-- [ ] angleich export und inapp statistik
+- [x] aufklappbare inapp statistik
+- [x] angleich export und inapp statistik
 - [x] Punkte als Punktetafel groß machen; Hochformat öffnet eine querformatige Darstellung, erneuter Tip schließt sie wieder.
 - [x] Aufstellung zum Zeitpunkt des Eintrags für jeden Verlaufseintrag aufrufbar
 - [x] Satzstart und Satzende im Verlauf aufnehmen
