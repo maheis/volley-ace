@@ -318,8 +318,8 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] einzelspieler statistik auch in app wie bei export
 - [x] keine gegnerfehler bei einzelspielerdiagramm
 - [x] mannschaft oben vor spieler und unbekannt immer ganz unten
-- [ ] gegnerfehler auch als tabelle
-- [ ] bei mehrfacher Auswahl und statistikaufruf, geht jetzt die zusammenfassung ab, erst sollen alle die 3 spiele zusammengefasst dargestellt werden, sprich gesamtstatistik, einzelspielerstatisik und dann die einzelnen Spiele angezeigt werden. danach soll pro spiel die sta
+- [x] gegnerfehler auch als tabelle
+- [ ] bei mehrfacher Auswahl und statistikaufruf, geht jetzt bei den spielern die zusammenfassung ab, erst sollen alle die 3 spiele zusammengefasst dargestellt werden, sprich gesamtstatistik, einzelspielerstatisik (auf alle 3 spiele) und dann die einzelnen Spiele mit spielerstatisik angezeigt werden.
 
 ## Teams in der Cloud teilen
 

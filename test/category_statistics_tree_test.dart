@@ -102,6 +102,26 @@ void main() {
     );
   });
 
+  test('opponent errors can be filtered into a dedicated table tree', () {
+    final opponentEvent = MatchEvent(
+      id: 6,
+      playerId: null,
+      playerName: 'Gegner',
+      playerNumber: 0,
+      kind: 'point',
+      category: 'Gegnerfehler · Aufschlagfehler',
+      occurredAt: start,
+    );
+    final opponentEvents =
+        [opponentEvent].where((event) => event.isOpponentError).toList();
+    final opponentTree =
+        categoryStatisticsTree(opponentEvents, players, kind: 'point');
+
+    expect(opponentTree.single.label, 'Gesamt');
+    expect(opponentTree.single.pointsCount, 1);
+    expect(opponentTree.single.children.single.label, 'Gegnerfehler');
+  });
+
   test('new opponent-error and receive categories remain in the tree', () {
     final newEvents = [
       MatchEvent(
@@ -303,8 +323,12 @@ void main() {
         find.byKey(const ValueKey('category-tree-stats-point-Punkte gesamt'));
     final totalErrorsCard =
         find.byKey(const ValueKey('category-tree-stats-error-Fehler gesamt'));
+    final opponentErrorCard = find.byKey(
+      const ValueKey('category-tree-stats-point-Gegnerfehler gesamt'),
+    );
     expect(totalPointsCard, findsOneWidget);
     expect(totalErrorsCard, findsOneWidget);
+    expect(opponentErrorCard, findsOneWidget);
     expect(pointsTotalCard, findsOneWidget);
     expect(errorsTotalCard, findsOneWidget);
     expect(find.byKey(const ValueKey('statistics-total-value-Punkte gesamt')),
@@ -440,8 +464,7 @@ void main() {
       '2',
     );
 
-    final playerStatsCard =
-        find.byKey(const ValueKey('category-tree-player-stats'));
+    final playerStatsCard = find.byKey(const ValueKey('player-game-tree-1-1'));
     await tester.scrollUntilVisible(
       playerStatsCard,
       350,
@@ -451,13 +474,6 @@ void main() {
       find.descendant(
         of: playerStatsCard,
         matching: find.text('Gesamt · Punkte'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: playerStatsCard,
-        matching: find.text('Gesamt · Fehler'),
       ),
       findsOneWidget,
     );
@@ -486,20 +502,28 @@ void main() {
       FontWeight.bold,
     );
     final playerValueTable = tester.widget<DataTable>(
-      find.byKey(const ValueKey('category-tree-player-value-table')),
+      find.descendant(
+        of: playerStatsCard,
+        matching:
+            find.byKey(const ValueKey('category-tree-player-value-table')),
+      ),
     );
-    expect(playerValueTable.columns, hasLength(players.length + 1));
+    expect(playerValueTable.columns, hasLength(1));
     expect(playerValueTable.dataRowMaxHeight, double.infinity);
     final playerCategoryTable = tester.widget<DataTable>(
-      find.byKey(const ValueKey('category-tree-player-category-table')),
+      find.descendant(
+        of: playerStatsCard,
+        matching:
+            find.byKey(const ValueKey('category-tree-player-category-table')),
+      ),
     );
     expect(playerCategoryTable.dataRowMaxHeight, double.infinity);
-    final pointsByPlayerToggle =
-        find.byKey(const ValueKey('toggle-player-category-point-0-Gesamt'));
-    final errorsByPlayerToggle =
-        find.byKey(const ValueKey('toggle-player-category-error-0-Gesamt'));
+    final pointsByPlayerToggle = find.descendant(
+      of: playerStatsCard,
+      matching:
+          find.byKey(const ValueKey('toggle-player-category-point-0-Gesamt')),
+    );
     expect(pointsByPlayerToggle, findsOneWidget);
-    expect(errorsByPlayerToggle, findsOneWidget);
     await tester.ensureVisible(playerStatsCard);
     await tester.pump();
     await tester.tap(pointsByPlayerToggle);
@@ -556,27 +580,6 @@ void main() {
         matching: find.text('Aufschlag · Fehler'),
       ),
       findsNothing,
-    );
-    expect(
-      tester
-          .widget<Text>(
-            find.descendant(
-              of: playerStatsCard,
-              matching: find.text('Gesamt · Fehler'),
-            ),
-          )
-          .style
-          ?.color,
-      const Color(0xFFc62828),
-    );
-    await tester.tap(errorsByPlayerToggle);
-    await tester.pump();
-    expect(
-      find.descendant(
-        of: playerStatsCard,
-        matching: find.text('Aufschlag · Fehler'),
-      ),
-      findsOneWidget,
     );
     expect(tester.takeException(), isNull);
   });

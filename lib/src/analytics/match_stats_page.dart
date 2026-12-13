@@ -5238,6 +5238,8 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
         match.events.where((event) => event.kind == 'point').length;
     final totalErrors =
         match.events.where((event) => event.kind == 'error').length;
+    final opponentErrorEvents =
+        match.events.where((event) => event.isOpponentError).toList();
     final sets = _computeSets(match);
     final comparisonMatches = List<MatchGame>.from(sourceMatches ?? [])
       ..sort((first, second) => compareMatchesByGameTime(second, first));
@@ -5336,12 +5338,25 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                   kind: 'error',
                   totalsOnly: true,
                 );
+                final opponentErrorTable = _CategoryTreeStatsTable(
+                  title: 'Gegnerfehler gesamt',
+                  tree: categoryStatisticsTree(
+                    opponentErrorEvents,
+                    statisticsMatch.players,
+                    kind: 'point',
+                  ),
+                  players: statisticsMatch.players,
+                  kind: 'point',
+                  totalsOnly: true,
+                );
                 if (constraints.maxWidth < 680) {
                   return Column(
                     children: [
                       pointTable,
                       const SizedBox(height: 8),
-                      errorTable
+                      errorTable,
+                      const SizedBox(height: 8),
+                      opponentErrorTable,
                     ],
                   );
                 }
@@ -5351,6 +5366,8 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                     Expanded(child: pointTable),
                     const SizedBox(width: 12),
                     Expanded(child: errorTable),
+                    const SizedBox(width: 12),
+                    Expanded(child: opponentErrorTable),
                   ],
                 );
               },
@@ -7945,8 +7962,10 @@ class _CategoryTreeStatsTableState extends State<_CategoryTreeStatsTable> {
         _rowHeight(context, row.node, row.metric.label),
     ];
     if (_rows.isEmpty) {
-      return const Card(
-        child: Padding(
+      return Card(
+        key: ValueKey(
+            'category-tree-stats-${widget.kind ?? 'all'}-${widget.title}'),
+        child: const Padding(
           padding: EdgeInsets.all(16),
           child: Text('Noch keine Punkte oder Fehler erfasst.'),
         ),
