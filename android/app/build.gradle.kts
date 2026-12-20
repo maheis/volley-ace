@@ -24,8 +24,8 @@ android {
         applicationId = "be.heister.volleyace"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        // Android 13+ baseline (API 33) as requested.
-        minSdk = 33
+        // Android 12+ baseline (API 31) as requested.
+        minSdk = 31
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
