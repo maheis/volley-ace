@@ -22,7 +22,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - Datei: `volley_ace.db` auf Desktop/Android
   - IndexedDB im Web
   - Settings-Store: `settings`, Datensatz `app`
-- [ ] Cloud Sync
+- [x] Cloud Sync
 - [ ] Anmeldung / Einladung
 - [ ] Teams inkl. Berechtigungen
   - [ ] Einladung in ein Team
@@ -156,6 +156,10 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
               - Zuspieler-Finte
               - Netzroller
               - Glück
+              - Annahme
+              - Pritsch
+              - Bagger
+              - Rettung
               - Sonstiges
                 - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
             - Block
@@ -164,6 +168,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
               - Annahmefehler
               - Angrifffehler
               - Netzfehler
+              - Blockfehler
               - Provoziert
               - Sonstiges
                 - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
@@ -202,6 +207,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
               - zu langsam
               - Sonstiges
                 - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)
+            - Block
             - Netz
               - Berührung
               - Übertritt
@@ -224,10 +230,10 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
         - [x] Punkte pro Art
         - [x] Fehler pro Art
         - [x] Diagram über Punkte/Fehler im Zeitverlauf
-        - [ ] Aufklappbare Details pro Spieler
+        - [x] Aufklappbare Details pro Spieler
       - [ ] Export
         - [x] PDF inkl. Grafiken
-        - [ ] Format das in Excel importiert werden kann
+        - [ ] Format das in Excel importiert werden kann?
     - [x] Spielbericht
 - [x] Training
   - [x] Training
@@ -276,20 +282,12 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 
 ## ToDo
 
-- [x] Import / Export (Teams, Punktewertung, Taktiktafel)
-  - [ ] Diff / import-Date vs. Änderungsdatum
-- [ ] Diagramm mit Differenzpunkten?
-- [ ] Punktetafel mit Trainingsübungen (Spiel) Verknüpfen (Teams/Spielerstatistik über Rotation möglich)
-- [ ] Spieler/Trainer Statistik muss über alle Mannschaften hinweg möglich sein und angezeigt werden.
 - [x] satzende soll automatisch erkannt werden?!
-- [ ] html export
 - [x] aufklappbare inapp statistik
 - [x] angleich export und inapp statistik
 - [x] Punkte als Punktetafel groß machen; Hochformat öffnet eine querformatige Darstellung, erneuter Tip schließt sie wieder.
 - [x] Aufstellung zum Zeitpunkt des Eintrags für jeden Verlaufseintrag aufrufbar
 - [x] Satzstart und Satzende im Verlauf aufnehmen
-- [ ] punktetafel mit soundboard und teams anfeuern oder sprüche drücken!
-- [ ] soundboard
 - [x] dopplung in traingsteilnahme rausnehmen (trainer und spieler die in mehreren mannschaften sind)
 - [x] neue spieler in der mannschaft zum angelegten training hinzufügen und in den kommentar "neu angelegter spieler"
 - [x] trainingsteilnahme sortieren nach anzeigenamen
@@ -307,19 +305,35 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] bei horizontalem Scrollen in der Statistikansicht die punktewertungsbaum stehen lassen und nur die spieler scrollen
 - [x] punkte und fehler in eine tabelle, damit man sie zusammen scrollen kann
 - [x] gesamt teilen button raus nach hauptscreen
-- [x] cloud-sync
-  - [x] teamid zu kompliziert,vereinfachen oder teamnamen als alias?
-  - [ ] was ist wenn ich die freigabe aufhebe? was passiert bei den anderen clients?
-  - [ ] schreibend...
-  - [ ] zeige spielerid und globalid als eines anm, hänge global einfach dran
-  - [ ] teamid und passwort stehen lassen wenn ein fehler bei der eingabe war und keine daten gefunden werden können
-  - [ ] 
 - [x] automatisches update
 - [x] einzelspieler statistik auch in app wie bei export
 - [x] keine gegnerfehler bei einzelspielerdiagramm
 - [x] mannschaft oben vor spieler und unbekannt immer ganz unten
 - [x] gegnerfehler auch als tabelle
 - [x] bei mehrfacher Auswahl und statistikaufruf werden zuerst Gesamtstatistik und Spielerzusammenfassung aller Spiele angezeigt, danach folgen die Einzelspiele mit eigener Spielerzusammenfassung und Spielerstatistik.
+- [x] Import / Export (Teams, Punktewertung, Taktiktafel)
+  - [ ] Diff / import-Date vs. Änderungsdatum
+- [ ] Diagramm mit Differenzpunkten?
+- [ ] Punktetafel mit Trainingsübungen (Spiel) Verknüpfen (Teams/Spielerstatistik über Rotation möglich)
+- [ ] Spieler/Trainer Statistik muss über alle Mannschaften hinweg möglich sein und angezeigt werden.
+- [ ] html export
+- [ ] punktetafel mit soundboard und teams anfeuern oder sprüche drücken!
+- [ ] soundboard
+- [x] cloud-sync
+  - [x] teamid zu kompliziert,vereinfachen oder teamnamen als alias?
+  - [ ] auto sync!
+  - [ ] was ist wenn ich die freigabe aufhebe? was passiert bei den anderen clients?
+  - [ ] schreibend...
+  - [ ] zeige spielerid und globalid als eines anm, hänge global einfach dran
+  - [ ] teamid und passwort stehen lassen wenn ein fehler bei der eingabe war und keine daten gefunden werden können
+- [ ] mikrofon auswahl bei punktewertung spracheingabe (wenn z.B. bluetoothbox angeschlossen!)
+- [ ] 
+- [ ] zuspieler markieren bei zuspiel themen
+- [ ] aufschläger oben anbieten bei aufschlag buchung
+- [ ] punkte stand muss auch händisch editiert werden können, wenn schiris fehler gemacht haben (im verlauf vermerlken)
+- [ ] tippt man ein "sonstiges" ein, darf zeit erst nach der letzten texteingabe loslaufen, sprich tippen setzt zeit immer wieder zurück...
+- [ ] statistik pro spieler auf dem spieler
+- [ ] 
 
 ## Teams in der Cloud teilen
 
