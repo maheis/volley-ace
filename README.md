@@ -330,7 +330,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [ ] schreibend...
   - [x] Spieler-ID und Global-ID gemeinsam anzeigen, getrennt durch einen Bindestrich
   - [x] Team-ID und Lese-PIN bei einem fehlgeschlagenen Abonnement beibehalten
-- [ ] mikrofon auswahl bei punktewertung spracheingabe (wenn z.B. bluetoothbox angeschlossen!)
+- [x] mikrofon auswahl bei punktewertung spracheingabe (wenn z.B. bluetoothbox angeschlossen!)
 - [x] zuspieler markieren bei zuspiel themen (bei u13 die postion 2, bei u15 die postion 3)
 - [x] aufschläger oben anbieten bei aufschlag buchung
 - [x] punkte stand muss auch händisch editiert werden können, wenn schiris fehler gemacht haben (im verlauf vermerlken)
