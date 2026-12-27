@@ -134,6 +134,8 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
           Im zweiten Schritt Spieler aus dem Team welches vorab angelegt wird ausgewählt werden und die Punktewertung pro Spieler speichern.
     - [x] Spielklasse
   - [x] Punktewertung erfassen
+        Bei Zuspiel wird der Spieler auf Position 2 (U13) bzw. 3 (U15) markiert. Bei Aufschlag steht der aktuelle Aufschläger oben. Für „Sonstiges“ beginnt die Wartezeit von sieben Sekunden nach jeder Texteingabe erneut; danach wird der eingegebene Text übernommen.
+        Über **Punktestand korrigieren** lässt sich der aktuelle Satzstand ändern. Die Korrektur erscheint im Verlauf und kann rückgängig gemacht werden; Spielerstatistiken und Rotation bleiben unverändert. Ein erreichter Satzsieg beendet den Satz und erfordert für den nächsten Satz eine neue Aufschlagwahl.
     - [x] Punkt / Fehler
           Zwei Buttons Grün und Rot die je für Punkt / Fehler stehen und dann zur Abfrage des Spielers scrollen.
           Spielstand / Uhrzeit / Stopuhr
@@ -328,11 +330,12 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [x] Team-ID und Lese-PIN bei einem fehlgeschlagenen Abonnement beibehalten
 - [ ] mikrofon auswahl bei punktewertung spracheingabe (wenn z.B. bluetoothbox angeschlossen!)
 - [ ] 
-- [ ] zuspieler markieren bei zuspiel themen
-- [ ] aufschläger oben anbieten bei aufschlag buchung
-- [ ] punkte stand muss auch händisch editiert werden können, wenn schiris fehler gemacht haben (im verlauf vermerlken)
-- [ ] tippt man ein "sonstiges" ein, darf zeit erst nach der letzten texteingabe loslaufen, sprich tippen setzt zeit immer wieder zurück...
+- [x] zuspieler markieren bei zuspiel themen (bei u13 die postion 2, bei u15 die postion 3)
+- [x] aufschläger oben anbieten bei aufschlag buchung
+- [x] punkte stand muss auch händisch editiert werden können, wenn schiris fehler gemacht haben (im verlauf vermerlken)
+- [x] tippt man ein "sonstiges" ein, darf zeit erst nach der letzten texteingabe loslaufen, sprich tippen setzt zeit immer wieder zurück...
 - [ ] statistik pro spieler auf dem spieler
+- [ ] neue Buchungen <- ?
 - [ ] 
 - [x] Kamera unter Linux für QR-Code-Scan nutzbar
 - [x] Schreibzugang mit Stift statt Schlüssel anzeigen

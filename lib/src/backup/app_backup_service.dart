@@ -937,15 +937,11 @@ class AppBackupService {
     var us = 0;
     var opponent = 0;
     for (final event in events) {
-      if (event.kind == 'point') {
-        us++;
-      } else if (event.kind == 'error') {
-        opponent++;
-      }
+      final score = matchScoreAfterEvent(event, us, opponent);
+      us = score.us;
+      opponent = score.opponent;
       final manualSetEnd = event.kind == 'manual_set_end';
-      final setFinished = manualSetEnd ||
-          (us >= 25 && us - opponent >= 2) ||
-          (opponent >= 25 && opponent - us >= 2);
+      final setFinished = manualSetEnd || matchSetScoreIsFinished(us, opponent);
       final String action;
       final String details;
       if (event.kind == 'point') {
@@ -973,6 +969,9 @@ class AppBackupService {
       } else if (event.kind == 'match_end') {
         action = 'Spielende';
         details = 'Manuell beendet';
+      } else if (event.kind == matchScoreCorrectionKind) {
+        action = 'Punktestandkorrektur';
+        details = event.category.replaceAll('→', '->');
       } else {
         action = event.kind;
         details = event.category;
@@ -1418,6 +1417,7 @@ class AppBackupService {
         .where((event) =>
             event.kind == 'point' ||
             event.kind == 'error' ||
+            event.kind == matchScoreCorrectionKind ||
             event.kind == 'manual_set_end')
         .toList()
       ..sort((first, second) {
@@ -1473,15 +1473,15 @@ class AppBackupService {
       }
       if (event.kind == 'point') {
         points++;
-        ourSetScore++;
         if (event.isOpponentError) opponentErrors++;
       } else if (event.kind == 'error') {
         errors++;
-        opponentSetScore++;
       }
+      final score = matchScoreAfterEvent(event, ourSetScore, opponentSetScore);
+      ourSetScore = score.us;
+      opponentSetScore = score.opponent;
       final endsSet = event.kind == 'manual_set_end' ||
-          (ourSetScore >= 25 && ourSetScore - opponentSetScore >= 2) ||
-          (opponentSetScore >= 25 && opponentSetScore - ourSetScore >= 2);
+          matchSetScoreIsFinished(ourSetScore, opponentSetScore);
       final endsMatch = matchEndPositions.contains(sampleIndex);
       samples.add(
         MatchTrendSample(

@@ -3878,6 +3878,182 @@ void main() {
     expect(find.text('Aufschlag'), findsOneWidget);
   });
 
+  testWidgets('scoring highlights setters and offers the server first', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final (league, setterId) in [('U13', 2), ('U15', 3), ('U12', null)]) {
+      final database =
+          await databaseFactoryMemory.openDatabase('scorer-suggestion-$league');
+      addTearDown(database.close);
+      final start = DateTime(2026, 12, 1, 18);
+      final currentRotation = ScoreboardRotationState(
+        league: league,
+        left: const RotationTeamState(
+          players: [
+            RotationPlayer(id: 'match-1', name: 'Ada', number: 1),
+            RotationPlayer(id: 'match-2', name: 'Berta', number: 2),
+            RotationPlayer(id: 'match-3', name: 'Clara', number: 3),
+            RotationPlayer(id: 'match-4', name: 'Dora', number: 4),
+          ],
+          positions: ['match-1', 'match-2', 'match-3', 'match-4'],
+        ),
+        right: const RotationTeamState(),
+        servingSide: 0,
+      );
+      final match = MatchGame(
+        id: 1,
+        createdAt: start,
+        location: '',
+        opponentTeam: 'Gegner',
+        matchDateTime: start,
+        matchTag: '',
+        matchType: 'Liga',
+        league: league,
+        players: const [
+          MatchPlayer(id: 2, name: 'Berta', number: 2),
+          MatchPlayer(id: 3, name: 'Clara', number: 3),
+          MatchPlayer(id: 4, name: 'Dora', number: 4),
+          MatchPlayer(id: 1, name: 'Ada', number: 1),
+        ],
+        events: [
+          MatchEvent(
+            id: 1,
+            playerId: null,
+            playerName: 'Mannschaft',
+            playerNumber: 0,
+            kind: 'manual_rotation',
+            category: 'Manuelle Rotation',
+            occurredAt: start,
+            rotationState: currentRotation,
+          ),
+        ],
+        rotationSetup: currentRotation.rotate(0),
+      );
+      await tester.runAsync(() => MatchStatsRepository(database).save(
+            MatchStatsState(matches: [match]),
+          ));
+      await tester.pumpWidget(MaterialApp(
+        home: MatchStatsPage(
+          database: database,
+          initialMatchId: match.id,
+          initialSection: 'scoring',
+        ),
+      ));
+      await _pumpUi(tester);
+      await tester.tap(find.byKey(const ValueKey('record-error-button')));
+      await _pumpUi(tester);
+      await tester.tap(find.byKey(const ValueKey('select-category-Zuspiel')));
+      await _pumpUi(tester);
+      if (setterId == null) {
+        expect(find.byKey(const ValueKey('setter-player-highlight')), findsNothing);
+      } else {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey('select-player-$setterId')),
+            matching: find.byKey(const ValueKey('setter-player-highlight')),
+          ),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(find.byTooltip('Zur Hauptkategorie'));
+      await _pumpUi(tester);
+      await tester.tap(find.byKey(const ValueKey('select-category-Aufschlag')));
+      await _pumpUi(tester);
+      expect(find.byKey(const ValueKey('serving-player-highlight')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('select-player-1'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('select-player-2'))).dy),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _pumpUi(tester);
+    }
+  });
+
+  testWidgets('other description timeout restarts on typing and saves text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final database =
+        await databaseFactoryMemory.openDatabase('other-description-timeout');
+    addTearDown(database.close);
+    final start = DateTime(2026, 12, 1, 18);
+    final match = MatchGame(
+      id: 1,
+      createdAt: start,
+      location: '',
+      opponentTeam: 'Gegner',
+      matchDateTime: start,
+      matchTag: '',
+      matchType: 'Liga',
+      players: const [MatchPlayer(id: 1, name: 'Ada', number: 1)],
+      events: const [],
+      rotationSetup: const ScoreboardRotationState(
+        league: 'U13',
+        left: RotationTeamState(
+          players: [RotationPlayer(id: 'match-1', name: 'Ada', number: 1)],
+          positions: ['match-1', null, null],
+        ),
+        right: RotationTeamState(),
+        servingSide: 0,
+      ),
+    );
+    final repository = MatchStatsRepository(database);
+    await tester.runAsync(
+        () => repository.save(MatchStatsState(matches: [match])));
+    await tester.pumpWidget(MaterialApp(
+      home: MatchStatsPage(
+        database: database,
+        initialMatchId: match.id,
+        initialSection: 'scoring',
+      ),
+    ));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('record-point-button')));
+    await _pumpUi(tester);
+    final other = find.byKey(const ValueKey('select-category-Sonstiges'));
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -600));
+    await _pumpUi(tester);
+    await tester.tap(other);
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-player-1')));
+    await _pumpUi(tester);
+    expect(find.text('Sonstiges beschreiben'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.enterText(find.byType(TextField).last, 'Guter');
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('Sonstiges beschreiben'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'Guter Ball');
+    await tester.pump(const Duration(milliseconds: 6900));
+    expect(find.text('Sonstiges beschreiben'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    await _pumpUi(tester);
+    expect(find.text('Sonstiges beschreiben'), findsNothing);
+    final saved = (await tester.runAsync(repository.load))!.matches.single;
+    expect(saved.events.last.category, 'Sonstiges: Guter Ball');
+
+    await tester.tap(find.byKey(const ValueKey('record-error-button')));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-category-Aufschlag')));
+    await _pumpUi(tester);
+    await tester.tap(find.byKey(const ValueKey('select-player-1')));
+    await _pumpUi(tester);
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -600));
+    await _pumpUi(tester);
+    await tester.tap(
+        find.byKey(const ValueKey('select-category-Aufschlag-Sonstiges')));
+    await _pumpUi(tester);
+    await tester.pump(const Duration(seconds: 7));
+    await _pumpUi(tester);
+    expect(find.text('Sonstiges beschreiben'), findsNothing);
+    final afterEmpty = (await tester.runAsync(repository.load))!.matches.single;
+    expect(afterEmpty.events.last.category, 'Aufschlag');
+    expect(afterEmpty.events.length, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('rotation panel exposes manual correction controls', (
     WidgetTester tester,
   ) async {
@@ -4186,6 +4362,17 @@ void main() {
           replacedPlayerId: 1,
           replacedPlayerName: 'Ada',
           replacedPlayerNumber: 7,
+        ),
+        MatchEvent(
+          id: 6,
+          playerId: null,
+          playerName: 'Punktestand',
+          playerNumber: 0,
+          kind: matchScoreCorrectionKind,
+          category: '3:1 → 25:20',
+          correctedUs: 25,
+          correctedOpponent: 20,
+          occurredAt: DateTime(2026, 6, 1, 18, 9),
         ),
       ],
     );

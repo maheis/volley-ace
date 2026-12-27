@@ -90,6 +90,8 @@ class MatchEvent {
     this.replacedPlayerName,
     this.replacedPlayerNumber,
     this.rotationState,
+    this.correctedUs,
+    this.correctedOpponent,
   });
 
   final int id;
@@ -105,6 +107,8 @@ class MatchEvent {
   final String? replacedPlayerName;
   final int? replacedPlayerNumber;
   final ScoreboardRotationState? rotationState;
+  final int? correctedUs;
+  final int? correctedOpponent;
 
   bool get isOpponentError =>
       kind == 'point' && category.split(' · ').first == 'Gegnerfehler';
@@ -145,6 +149,8 @@ class MatchEvent {
         replacedPlayerName: replacedPlayerName ?? this.replacedPlayerName,
         replacedPlayerNumber: replacedPlayerNumber ?? this.replacedPlayerNumber,
         rotationState: rotationState,
+        correctedUs: correctedUs,
+        correctedOpponent: correctedOpponent,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -161,6 +167,8 @@ class MatchEvent {
         'replacedPlayerName': replacedPlayerName,
         'replacedPlayerNumber': replacedPlayerNumber,
         if (rotationState != null) 'rotationState': rotationState!.toJson(),
+        if (correctedUs != null) 'correctedUs': correctedUs,
+        if (correctedOpponent != null) 'correctedOpponent': correctedOpponent,
       };
 
   static MatchEvent fromJson(Map<String, dynamic> data) {
@@ -176,6 +184,15 @@ class MatchEvent {
     final replacedPlayerNumber = data['replacedPlayerNumber'];
     final categoryName = category is String ? category : 'Ass';
     final occurredAtMillis = data['occurredAtMillis'];
+    final correctedUs = data['correctedUs'];
+    final correctedOpponent = data['correctedOpponent'];
+    if (kind == matchScoreCorrectionKind &&
+        (correctedUs is! int ||
+            correctedUs < 0 ||
+            correctedOpponent is! int ||
+            correctedOpponent < 0)) {
+      throw const FormatException('Ungültige Punktestandkorrektur.');
+    }
 
     return MatchEvent(
       id: id is num ? id.toInt() : 0,
@@ -204,6 +221,8 @@ class MatchEvent {
       replacedPlayerNumber:
           replacedPlayerNumber is num ? replacedPlayerNumber.toInt() : null,
       rotationState: ScoreboardRotationState.fromJson(data['rotationState']),
+      correctedUs: correctedUs is int ? correctedUs : null,
+      correctedOpponent: correctedOpponent is int ? correctedOpponent : null,
     );
   }
 }
@@ -611,11 +630,43 @@ class MatchSetResult {
   final bool isFinished;
 }
 
+const String matchScoreCorrectionKind = 'score_correction';
+
+({int us, int opponent}) matchScoreAfterEvent(
+    MatchEvent event, int us, int opponent) {
+  switch (event.kind) {
+    case 'point':
+      return (us: us + 1, opponent: opponent);
+    case 'error':
+      return (us: us, opponent: opponent + 1);
+    case matchScoreCorrectionKind:
+      final correctedUs = event.correctedUs;
+      final correctedOpponent = event.correctedOpponent;
+      if (correctedUs == null ||
+          correctedOpponent == null ||
+          correctedUs < 0 ||
+          correctedOpponent < 0) {
+        throw const FormatException('Ungültige Punktestandkorrektur.');
+      }
+      return (us: correctedUs, opponent: correctedOpponent);
+    default:
+      return (us: us, opponent: opponent);
+  }
+}
+
+bool matchSetScoreIsFinished(int us, int opponent) =>
+    (us >= 25 && us - opponent >= 2) ||
+    (opponent >= 25 && opponent - us >= 2);
+
 MatchGame recordMatchEvent(MatchGame match, MatchEvent event,
     {DateTime? recordedAt}) {
   final now = recordedAt ?? DateTime.now();
   final previousSets = computeMatchSetResults(match);
-  final isScore = event.kind == 'point' || event.kind == 'error';
+  final isScore = event.kind == 'point' ||
+      event.kind == 'error' ||
+      (event.kind == matchScoreCorrectionKind &&
+          ((event.correctedUs ?? 0) > 0 ||
+              (event.correctedOpponent ?? 0) > 0));
   final isFirstScore =
       isScore && (previousSets.isEmpty || previousSets.last.isFinished);
   var updated = match.copyWith(events: [...match.events, event]);
@@ -688,20 +739,16 @@ List<MatchSetResult> computeMatchSetResults(MatchGame match) {
   var us = 0;
   var opponent = 0;
   for (final event in sortedEvents) {
-    if (event.kind == 'point') {
-      us++;
-    } else if (event.kind == 'error') {
-      opponent++;
-    }
+    final score = matchScoreAfterEvent(event, us, opponent);
+    us = score.us;
+    opponent = score.opponent;
     if (event.kind == _manualSetEndKind && (us > 0 || opponent > 0)) {
       sets.add(MatchSetResult(us: us, opponent: opponent, isFinished: true));
       us = 0;
       opponent = 0;
       continue;
     }
-    final usWon = us >= 25 && us - opponent >= 2;
-    final opponentWon = opponent >= 25 && opponent - us >= 2;
-    if (usWon || opponentWon) {
+    if (matchSetScoreIsFinished(us, opponent)) {
       sets.add(MatchSetResult(us: us, opponent: opponent, isFinished: true));
       us = 0;
       opponent = 0;
@@ -737,16 +784,15 @@ List<MatchSetResult> computeMatchSetResults(MatchGame match) {
       opponentScore = 0;
       continue;
     }
-    if (event.kind == 'point') {
-      teamScore++;
-    } else if (event.kind == 'error') {
-      opponentScore++;
-    } else {
+    if (event.kind != 'point' &&
+        event.kind != 'error' &&
+        event.kind != matchScoreCorrectionKind) {
       continue;
     }
-
-    final setFinished = (teamScore >= 25 && teamScore - opponentScore >= 2) ||
-        (opponentScore >= 25 && opponentScore - teamScore >= 2);
+    final score = matchScoreAfterEvent(event, teamScore, opponentScore);
+    teamScore = score.us;
+    opponentScore = score.opponent;
+    final setFinished = matchSetScoreIsFinished(teamScore, opponentScore);
     if (setFinished) {
       teamTimeouts = 0;
       opponentTimeouts = 0;
@@ -771,6 +817,7 @@ bool matchNeedsNextSetLineup(MatchGame match) {
       .where((event) =>
           event.kind == 'point' ||
           event.kind == 'error' ||
+          event.kind == matchScoreCorrectionKind ||
           event.kind == _manualSetEndKind)
       .lastOrNull;
   final lastLineup = events.where((event) => event.kind == 'lineup').lastOrNull;
@@ -789,11 +836,12 @@ bool matchNeedsStartingServeChoice(MatchGame match) {
       .where((event) =>
           event.kind == 'point' ||
           event.kind == 'error' ||
+          event.kind == matchScoreCorrectionKind ||
           event.kind == _manualSetEndKind)
       .lastOrNull;
   if (lastSetEvent != null &&
       computeMatchSetResults(match).lastOrNull?.isFinished != true) {
-    return false;
+    return currentMatchServe(match).side == -1;
   }
   final lastLineup = events.where((event) => event.kind == 'lineup').lastOrNull;
   final lastServeChoice =
@@ -885,6 +933,13 @@ List<MatchQuickPlayerStats> quickMatchPlayerStats(MatchGame match) {
       resetSet();
       continue;
     }
+    if (event.kind == matchScoreCorrectionKind) {
+      final score = matchScoreAfterEvent(event, teamScore, opponentScore);
+      teamScore = score.us;
+      opponentScore = score.opponent;
+      if (matchSetScoreIsFinished(teamScore, opponentScore)) resetSet();
+      continue;
+    }
     if (event.kind != 'point' && event.kind != 'error') continue;
     final isPoint = event.kind == 'point';
     if (isPoint) {
@@ -905,8 +960,7 @@ List<MatchQuickPlayerStats> quickMatchPlayerStats(MatchGame match) {
         categories.update(category, (count) => count + 1, ifAbsent: () => 1);
       }
     }
-    final setFinished = (teamScore >= 25 && teamScore - opponentScore >= 2) ||
-        (opponentScore >= 25 && opponentScore - teamScore >= 2);
+    final setFinished = matchSetScoreIsFinished(teamScore, opponentScore);
     if (setFinished) resetSet();
   }
 
@@ -1124,9 +1178,7 @@ List<MatchTrendSample> matchPlayerTrendSamples(
     }
 
     bool setFinishedFor(MatchEvent event, int us, int opponent) =>
-        event.kind == _manualSetEndKind ||
-        (us >= 25 && us - opponent >= 2) ||
-        (opponent >= 25 && opponent - us >= 2);
+        event.kind == _manualSetEndKind || matchSetScoreIsFinished(us, opponent);
 
     var scanSetNumber = 1;
     var scanUs = 0;
@@ -1136,11 +1188,9 @@ List<MatchTrendSample> matchPlayerTrendSamples(
           (event.kind == 'point' || event.kind == 'error')) {
         playedInSet[scanSetNumber] = true;
       }
-      if (event.kind == 'point') {
-        scanUs++;
-      } else if (event.kind == 'error') {
-        scanOpponent++;
-      }
+      final score = matchScoreAfterEvent(event, scanUs, scanOpponent);
+      scanUs = score.us;
+      scanOpponent = score.opponent;
       if (setFinishedFor(event, scanUs, scanOpponent)) {
         scanSetNumber++;
         scanUs = 0;
@@ -1169,11 +1219,9 @@ List<MatchTrendSample> matchPlayerTrendSamples(
           errors++;
         }
       }
-      if (event.kind == 'point') {
-        ourSetScore++;
-      } else if (event.kind == 'error') {
-        opponentSetScore++;
-      }
+      final score = matchScoreAfterEvent(event, ourSetScore, opponentSetScore);
+      ourSetScore = score.us;
+      opponentSetScore = score.opponent;
       final setFinished = setFinishedFor(event, ourSetScore, opponentSetScore);
       samples.add(MatchTrendSample(
         time: event.occurredAt,
@@ -1230,6 +1278,7 @@ List<MatchTrendSample> matchComparisonTrendSamples(
         .where((event) =>
             event.kind == 'point' ||
             event.kind == 'error' ||
+            event.kind == matchScoreCorrectionKind ||
             event.kind == _manualSetEndKind)
         .toList()
       ..sort((first, second) {
@@ -1256,15 +1305,15 @@ List<MatchTrendSample> matchComparisonTrendSamples(
     for (final event in events) {
       if (event.kind == 'point') {
         points++;
-        ourSetScore++;
         if (event.isOpponentError) opponentErrors++;
       } else if (event.kind == 'error') {
         errors++;
-        opponentSetScore++;
       }
+      final score = matchScoreAfterEvent(event, ourSetScore, opponentSetScore);
+      ourSetScore = score.us;
+      opponentSetScore = score.opponent;
       final endsSet = event.kind == _manualSetEndKind ||
-          (ourSetScore >= 25 && ourSetScore - opponentSetScore >= 2) ||
-          (opponentSetScore >= 25 && opponentSetScore - ourSetScore >= 2);
+          matchSetScoreIsFinished(ourSetScore, opponentSetScore);
       samples.add(
         MatchTrendSample(
           time: event.occurredAt,
@@ -1414,6 +1463,8 @@ MatchGame combineMatchesForStatistics(List<MatchGame> matches) {
               : playerIds[event.replacedPlayerId],
           replacedPlayerName: event.replacedPlayerName,
           replacedPlayerNumber: event.replacedPlayerNumber,
+          correctedUs: event.correctedUs,
+          correctedOpponent: event.correctedOpponent,
         ),
       );
     }
@@ -1514,6 +1565,17 @@ ScoreboardRotationState? rotationAfterMatchEvents(MatchGame match) {
       }
       continue;
     }
+    if (event.kind == matchScoreCorrectionKind) {
+      final score = matchScoreAfterEvent(event, ourScore, opponentScore);
+      ourScore = score.us;
+      opponentScore = score.opponent;
+      if (matchSetScoreIsFinished(ourScore, opponentScore)) {
+        ourScore = 0;
+        opponentScore = 0;
+        rotation = rotation.copyWith(servingSide: -1, consecutiveServePoints: 0);
+      }
+      continue;
+    }
     if (event.kind != 'point' && event.kind != 'error') continue;
 
     final scoringSide = event.kind == 'point' ? 0 : 1;
@@ -1523,8 +1585,7 @@ ScoreboardRotationState? rotationAfterMatchEvents(MatchGame match) {
     } else {
       opponentScore++;
     }
-    final setFinished = (ourScore >= 25 && ourScore - opponentScore >= 2) ||
-        (opponentScore >= 25 && opponentScore - ourScore >= 2);
+    final setFinished = matchSetScoreIsFinished(ourScore, opponentScore);
     if (setFinished) {
       ourScore = 0;
       opponentScore = 0;
@@ -1590,6 +1651,16 @@ int startingServeSideForMatch(MatchGame match) {
       number = 1;
       teamScore = 0;
       opponentScore = 0;
+    } else if (event.kind == matchScoreCorrectionKind) {
+      final score = matchScoreAfterEvent(event, teamScore, opponentScore);
+      teamScore = score.us;
+      opponentScore = score.opponent;
+      if (matchSetScoreIsFinished(teamScore, opponentScore)) {
+        side = -1;
+        number = 1;
+        teamScore = 0;
+        opponentScore = 0;
+      }
     } else if (event.kind == 'point' || event.kind == 'error') {
       final scoringSide = event.kind == 'point' ? 0 : 1;
       if (scoringSide == 0) {
@@ -1608,8 +1679,7 @@ int startingServeSideForMatch(MatchGame match) {
         side = scoringSide;
         number = 1;
       }
-      if ((teamScore >= 25 && teamScore - opponentScore >= 2) ||
-          (opponentScore >= 25 && opponentScore - teamScore >= 2)) {
+      if (matchSetScoreIsFinished(teamScore, opponentScore)) {
         side = -1;
         number = 1;
         teamScore = 0;
@@ -1676,6 +1746,7 @@ MatchEvent? lastMatchActionEvent(MatchGame match) {
       .where((event) =>
           event.kind == 'point' ||
           event.kind == 'error' ||
+          event.kind == matchScoreCorrectionKind ||
           event.kind == 'timeout' ||
           event.kind == 'manual_set_end' ||
           event.kind == 'substitution' ||
@@ -1882,9 +1953,32 @@ class _OtherCategoryDetailsDialog extends StatefulWidget {
 class _OtherCategoryDetailsDialogState
     extends State<_OtherCategoryDetailsDialog> {
   final TextEditingController _controller = TextEditingController();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _restartTimer();
+  }
+
+  void _restartTimer() {
+    _timer?.cancel();
+    _timer = Timer(_scoringSelectionTimeout, () {
+      final text = _controller.text.trim();
+      final route = ModalRoute.of(context);
+      if (route == null || !route.isActive) return;
+      final result = text.isEmpty ? _otherCategoryTimeoutResult : text;
+      if (route.isCurrent) {
+        Navigator.of(context).pop(result);
+      } else {
+        Navigator.of(context).removeRoute(route, result);
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -1907,6 +2001,7 @@ class _OtherCategoryDetailsDialogState
               TextField(
                 controller: _controller,
                 autofocus: true,
+                onChanged: (_) => _restartTimer(),
                 decoration: const InputDecoration(labelText: 'Beschreibung'),
               ),
               if (widget.recentDetails.isNotEmpty) ...[
@@ -1947,6 +2042,83 @@ class _OtherCategoryDetailsDialogState
   }
 }
 
+class _ScoreCorrectionDialog extends StatefulWidget {
+  const _ScoreCorrectionDialog({required this.us, required this.opponent});
+
+  final int us;
+  final int opponent;
+
+  @override
+  State<_ScoreCorrectionDialog> createState() => _ScoreCorrectionDialogState();
+}
+
+class _ScoreCorrectionDialogState extends State<_ScoreCorrectionDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final _us = TextEditingController(text: '${widget.us}');
+  late final _opponent = TextEditingController(text: '${widget.opponent}');
+
+  @override
+  void dispose() {
+    _us.dispose();
+    _opponent.dispose();
+    super.dispose();
+  }
+
+  String? _validateScore(String? value) {
+    final number = int.tryParse(value ?? '');
+    return number == null || number < 0 ? 'Gültige Punktzahl eingeben.' : null;
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Punktestand korrigieren'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  key: const ValueKey('correct-score-us'),
+                  controller: _us,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(labelText: 'Eigenes Team'),
+                  validator: _validateScore,
+                ),
+                TextFormField(
+                  key: const ValueKey('correct-score-opponent'),
+                  controller: _opponent,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(labelText: 'Gegner'),
+                  validator: _validateScore,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                    'Spielerstatistik und Rotation bleiben unverändert. '
+                    'Bei Satzende wird der nächste Aufschlag neu gewählt.'),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Abbrechen'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!_formKey.currentState!.validate()) return;
+              Navigator.pop(context,
+                  (us: int.parse(_us.text), opponent: int.parse(_opponent.text)));
+            },
+            child: const Text('Speichern'),
+          ),
+        ],
+      );
+}
+
 class MatchScorerSelectionView extends StatefulWidget {
   const MatchScorerSelectionView({
     super.key,
@@ -1960,6 +2132,7 @@ class MatchScorerSelectionView extends StatefulWidget {
     required this.onSelectPlayers,
     required this.onMultiSelectStarted,
     this.highlightedPlayerId,
+    this.highlightLabel = 'Aufschlag',
   });
 
   final List<MatchPlayer> players;
@@ -1972,6 +2145,7 @@ class MatchScorerSelectionView extends StatefulWidget {
   final ValueChanged<List<MatchPlayer>> onSelectPlayers;
   final VoidCallback onMultiSelectStarted;
   final int? highlightedPlayerId;
+  final String highlightLabel;
 
   @override
   State<MatchScorerSelectionView> createState() =>
@@ -2158,10 +2332,13 @@ class _MatchScorerSelectionViewState extends State<MatchScorerSelectionView> {
                             onChanged: (_) => _togglePlayer(player.id),
                           ),
                         if (!_multiSelect && isHighlighted)
-                          const Chip(
-                            key: ValueKey('serving-player-highlight'),
-                            avatar: Icon(Icons.sports_volleyball, size: 18),
-                            label: Text('Aufschlag'),
+                          Chip(
+                            key: ValueKey(widget.highlightLabel == 'Aufschlag'
+                                ? 'serving-player-highlight'
+                                : 'setter-player-highlight'),
+                            avatar:
+                                const Icon(Icons.sports_volleyball, size: 18),
+                            label: Text(widget.highlightLabel),
                           ),
                       ],
                     ),
@@ -3152,6 +3329,21 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     return id == null ? null : int.tryParse(id.replaceFirst('match-', ''));
   }
 
+  int? _setterPlayerId(MatchGame match) {
+    final rotation = _rotationAfterEvents(match);
+    if (rotation == null) return null;
+    final position = switch (rotation.league) {
+      'U13' => 1,
+      'U15' => 2,
+      _ => null,
+    };
+    if (position == null || position >= rotation.left.positions.length) {
+      return null;
+    }
+    final id = rotation.left.positions[position];
+    return id == null ? null : int.tryParse(id.replaceFirst('match-', ''));
+  }
+
   void _rotateMatchManually(MatchGame match) {
     final rotation = _rotationAfterEvents(match);
     if (rotation == null) return;
@@ -3431,17 +3623,12 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
 
   Future<String?> _requestOtherCategoryDetails() async {
     final recentDetails = recentOtherCategoryDetails(_matches);
-    final navigator = Navigator.of(context);
-    final timeout = Timer(_scoringSelectionTimeout, () {
-      navigator.maybePop(_otherCategoryTimeoutResult);
-    });
     final details = await showDialog<String>(
       context: context,
       builder: (_) => _OtherCategoryDetailsDialog(
         recentDetails: recentDetails,
       ),
     );
-    timeout.cancel();
     if (!mounted || details == null || details.isEmpty) return details;
     return details;
   }
@@ -4403,7 +4590,10 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   }
 
   bool _matchHasScoredPoints(MatchGame match) => match.events.any(
-        (event) => event.kind == 'point' || event.kind == 'error',
+        (event) =>
+            event.kind == 'point' ||
+            event.kind == 'error' ||
+            event.kind == matchScoreCorrectionKind,
       );
 
   bool _lastSetIsFinished(MatchGame match) =>
@@ -4712,6 +4902,47 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     );
   }
 
+  Future<void> _correctScore(MatchGame match) async {
+    final initial = matchScoringDisplaySets(_computeSets(match)).last;
+    final result = await showDialog<({int us, int opponent})>(
+      context: context,
+      builder: (_) =>
+          _ScoreCorrectionDialog(us: initial.us, opponent: initial.opponent),
+    );
+    if (result == null || !mounted) return;
+    final current = _matches.where((entry) => entry.id == match.id).firstOrNull;
+    if (current == null || matchIsEnded(current)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Der Punktestand kann nicht mehr geändert werden.')));
+      return;
+    }
+    final previous = matchScoringDisplaySets(_computeSets(current)).last;
+    if (previous.us == result.us && previous.opponent == result.opponent) {
+      return;
+    }
+    final now = DateTime.now();
+    final lastEventAt = current.events.fold<DateTime?>(
+        null,
+        (latest, event) => latest == null || event.occurredAt.isAfter(latest)
+            ? event.occurredAt
+            : latest);
+    final event = MatchEvent(
+      id: nextMatchEventId(current),
+      playerId: null,
+      playerName: 'Punktestand',
+      playerNumber: 0,
+      kind: matchScoreCorrectionKind,
+      category:
+          '${previous.us}:${previous.opponent} → ${result.us}:${result.opponent}',
+      occurredAt: lastEventAt != null && now.isBefore(lastEventAt)
+          ? lastEventAt
+          : now,
+      correctedUs: result.us,
+      correctedOpponent: result.opponent,
+    );
+    _replaceMatch(recordMatchEvent(current, event));
+  }
+
   Widget _buildScoringView(MatchGame match) {
     final isMatchEnded = matchIsEnded(match);
     final sets = _computeSets(match);
@@ -4953,6 +5184,16 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('correct-match-score'),
+                  onPressed: isMatchEnded ? null : () => _correctScore(match),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Punktestand korrigieren'),
+                ),
+              ),
               const SizedBox(height: 20),
               if (match.rotationSetup == null)
                 _buildRotationSetupButton(match)
@@ -5117,11 +5358,22 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
   }
 
   Widget _buildPlayerSelectionView(MatchGame match) {
+    final category = _pendingCategoryPath.firstOrNull;
+    final isServe = category == 'Aufschlag';
+    final isSet = category == 'Zuspiel';
+    final highlightedId =
+        isServe ? _servingPlayerId(match) : isSet ? _setterPlayerId(match) : null;
+    final players = _fieldPlayersForScoring(match);
+    final orderedPlayers = isServe && highlightedId != null
+        ? [
+            ...players.where((player) => player.id == highlightedId),
+            ...players.where((player) => player.id != highlightedId),
+          ]
+        : players;
     return MatchScorerSelectionView(
-      players: _fieldPlayersForScoring(match),
-      highlightedPlayerId: _pendingCategoryPath.firstOrNull == 'Aufschlag'
-          ? _servingPlayerId(match)
-          : null,
+      players: orderedPlayers,
+      highlightedPlayerId: highlightedId,
+      highlightLabel: isSet ? 'Zuspieler' : 'Aufschlag',
       countdownProgress: _scoringSelectionProgress,
       displayPlayerName: (player) => _displayPlayerName(match, player),
       onBack: _backFromPlayerSelection,
@@ -5563,15 +5815,15 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
     for (final event in events) {
       if (event.kind == 'point') {
         points++;
-        ourSetScore++;
         if (event.isOpponentError) opponentErrors++;
       } else if (event.kind == 'error') {
         errors++;
-        opponentSetScore++;
       }
+      final score = matchScoreAfterEvent(event, ourSetScore, opponentSetScore);
+      ourSetScore = score.us;
+      opponentSetScore = score.opponent;
       final setFinished = event.kind == _manualSetEndKind ||
-          (ourSetScore >= 25 && ourSetScore - opponentSetScore >= 2) ||
-          (opponentSetScore >= 25 && opponentSetScore - ourSetScore >= 2);
+          matchSetScoreIsFinished(ourSetScore, opponentSetScore);
       final matchFinished = matchEndTimes.contains(event.occurredAt);
       samples.add(
         MatchTrendSample(
@@ -6899,6 +7151,8 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
         return 'Aufstellung';
       case 'match_end':
         return 'Spielende';
+      case matchScoreCorrectionKind:
+        return 'Punktestandkorrektur';
       default:
         return 'Sonstige';
     }
@@ -6981,11 +7235,9 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
         );
         continue;
       }
-      if (event.kind == 'point') {
-        ourScore++;
-      } else if (event.kind == 'error') {
-        opponentScore++;
-      }
+      final score = matchScoreAfterEvent(event, ourScore, opponentScore);
+      ourScore = score.us;
+      opponentScore = score.opponent;
       entries.add(
         _HistoryEntry(
           event: event,
@@ -6995,8 +7247,7 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
         ),
       );
 
-      final setFinished = (ourScore >= 25 && ourScore - opponentScore >= 2) ||
-          (opponentScore >= 25 && opponentScore - ourScore >= 2);
+      final setFinished = matchSetScoreIsFinished(ourScore, opponentScore);
       if (setFinished) {
         entries.add(
           _HistoryEntry(
@@ -7046,7 +7297,9 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Verlaufseintrag löschen?'),
         content: Text(
-          '„${event.playerName} · ${event.category}“ wird aus Verlauf und Statistik entfernt.',
+          event.kind == matchScoreCorrectionKind
+              ? 'Die Punktestandkorrektur wird gelöscht. Nachfolgende Spielstände und Satzgrenzen werden neu berechnet.'
+              : '„${event.playerName} · ${event.category}“ wird aus Verlauf und Statistik entfernt.',
         ),
         actions: [
           TextButton(
@@ -7124,12 +7377,11 @@ class _MatchHistoryPageState extends State<_MatchHistoryPage> {
   Widget build(BuildContext context) {
     final entries = _historyEntries();
     final visibleEntries = _filterEntries(entries);
-    final finishedSets = entries.where((entry) {
-      if (entry.event.kind == _manualSetEndKind) return true;
-      final scoreDifference = entry.ourScore - entry.opponentScore;
-      return (entry.ourScore >= 25 && scoreDifference >= 2) ||
-          (entry.opponentScore >= 25 && scoreDifference <= -2);
-    }).length;
+    final finishedSets = entries
+        .where((entry) =>
+            entry.event.kind == _manualSetEndKind ||
+            entry.event.kind == _setEndKind)
+        .length;
 
     return Scaffold(
       appBar: AppBar(
@@ -7241,6 +7493,9 @@ class _MatchHistoryTimeline extends StatelessWidget {
     if (entry.kind == 'manual_rotation') return 'Manuelle Rotation';
     if (entry.kind == 'serving_side') return 'Aufschlagteam';
     if (entry.kind == 'lineup') return 'Startaufstellung';
+    if (entry.kind == matchScoreCorrectionKind) {
+      return 'Punktestandkorrektur';
+    }
     return entry.kind == 'point' ? 'Punkt' : 'Fehler';
   }
 
@@ -7257,7 +7512,9 @@ class _MatchHistoryTimeline extends StatelessWidget {
             lineColor: lineColor,
             formatTimestamp: _formatTimestamp,
             kindLabel: _kindLabel,
-            onEdit: () => onEdit(entries[index].event),
+            onEdit: entries[index].event.kind == matchScoreCorrectionKind
+                ? null
+                : () => onEdit(entries[index].event),
             onDelete: entries[index].event.kind == _setStartKind ||
                     entries[index].event.kind == _setEndKind
                 ? null
@@ -7545,6 +7802,7 @@ class _HistoryTimelineRow extends StatelessWidget {
     final isTimeout = event.kind == _timeoutKind;
     final isManualSetEnd = event.kind == _manualSetEndKind;
     final isMatchEnd = event.kind == 'match_end';
+    final isScoreCorrection = event.kind == matchScoreCorrectionKind;
     final isSetMarker =
         event.kind == _setStartKind || event.kind == _setEndKind;
     final isSubstitution = event.kind == 'substitution';
@@ -7555,6 +7813,7 @@ class _HistoryTimelineRow extends StatelessWidget {
         ? AppPalette.orange
         : isManualSetEnd ||
                 isMatchEnd ||
+                isScoreCorrection ||
                 isSetMarker ||
                 isSubstitution ||
                 isRotationHistory
@@ -7686,6 +7945,8 @@ class _HistoryTimelineRow extends StatelessWidget {
                                     ? 'Team-Auszeit'
                                     : isSubstitution
                                         ? '${event.replacedPlayerName ?? 'Unbekannt'}${event.replacedPlayerNumber == null ? '' : ' · ${event.replacedPlayerNumber}'} → ${event.playerName} · Position ${(event.rotationPosition ?? 0) + 1}'
+                                        : isScoreCorrection
+                                            ? event.category
                                         : isRotationHistory
                                             ? rotationHistoryDescription(event)
                                             : '${event.playerName}  •  ${event.category}',
