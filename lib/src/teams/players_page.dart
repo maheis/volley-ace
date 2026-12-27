@@ -217,7 +217,8 @@ class _PlayersPageState extends State<PlayersPage> {
           autocorrect: false,
           onChanged: (text) => value = text,
           decoration: const InputDecoration(
-              labelText: 'Personen-ID', hintText: 'z. B. AB'),
+                labelText: 'Globale Personen-ID',
+                hintText: 'Teil nach dem Bindestrich, z. B. AB'),
         ),
         actions: [
           TextButton(
@@ -321,6 +322,10 @@ class _PlayersPageState extends State<PlayersPage> {
   String _date(DateTime date) =>
       '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
 
+  String _displayPersonId(LocalPerson person) => person.globalId == null
+      ? '${person.id}'
+      : '${person.id}-${person.globalId!.value}';
+
   Widget _buildList() {
     final tokens = _filter.text
         .toLowerCase()
@@ -329,7 +334,7 @@ class _PlayersPageState extends State<PlayersPage> {
         .where((token) => token.isNotEmpty);
     final visible = _people.where((person) {
       final text =
-          '${person.id} ${person.globalId?.value ?? ''} ${person.name} ${person.visibleName} ${_linkedTeams(person).map((team) => team.name).join(' ')}'
+          '${_displayPersonId(person)} ${person.name} ${person.visibleName} ${_linkedTeams(person).map((team) => team.name).join(' ')}'
               .toLowerCase();
       return tokens.every(text.contains);
     }).toList();
@@ -395,7 +400,7 @@ class _PlayersPageState extends State<PlayersPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '$roles · ID ${person.id}${person.globalId == null ? ' · Lokal' : ' · Global ${person.globalId!.value}'}${person.birthDate == null ? '' : ' · ${_date(person.birthDate!)}'}${person.visibleName == person.name ? '' : ' · ${person.name}'}',
+                              '$roles · ID ${_displayPersonId(person)}${person.globalId == null ? ' · Lokal' : ''}${person.birthDate == null ? '' : ' · ${_date(person.birthDate!)}'}${person.visibleName == person.name ? '' : ' · ${person.name}'}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -424,7 +429,7 @@ class _PlayersPageState extends State<PlayersPage> {
       key: _formKey,
       child: ListView(padding: const EdgeInsets.all(16), children: [
         if (person.id != 0) ...[
-          Text('ID ${person.id}'),
+          Text('ID ${_displayPersonId(person)}'),
           if (person.globalId == null)
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Nur lokal'),
@@ -435,10 +440,8 @@ class _PlayersPageState extends State<PlayersPage> {
                 label: const Text('Globale ID zuordnen'),
               ),
             ])
-          else ...[
-            Text('Globale Personen-ID: ${person.globalId!.value}'),
+          else
             SelectableText('Server-ID: ${person.globalId!.serverId}'),
-          ],
           const SizedBox(height: 12)
         ],
         if (person.id == 0) ...[

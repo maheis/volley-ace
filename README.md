@@ -324,7 +324,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [ ] auto sync!
   - [ ] was ist wenn ich die freigabe aufhebe? was passiert bei den anderen clients?
   - [ ] schreibend...
-  - [ ] zeige spielerid und globalid als eines an, hänge global einfach an lokal an mit - getrennt
+  - [x] Spieler-ID und Global-ID gemeinsam anzeigen, getrennt durch einen Bindestrich
   - [x] Team-ID und Lese-PIN bei einem fehlgeschlagenen Abonnement beibehalten
 - [ ] mikrofon auswahl bei punktewertung spracheingabe (wenn z.B. bluetoothbox angeschlossen!)
 - [ ] 
@@ -344,6 +344,7 @@ Stufe 1 unterstützt manuelle Teamveröffentlichungen durch einen Trainer und ge
 Der Eintrag **Cloud** im Hauptfenster öffnet die Veröffentlichungen und Abonnements. Derselbe Bereich ist über das Wolkensymbol unter **Teams**, die Cloud-Einstellungen und das Teamdetail erreichbar. Auf jeder geteilten Teamkachel gibt es **Lesezugriff anzeigen** als Brillen-Icon; nur der veröffentlichende Trainer sieht zusätzlich **Schreibzugriff anzeigen** als Schlüssel-Icon.
 
 1. **Team veröffentlichen:** Lokales Team auswählen und die Freigabe bestätigen. Übertragen werden Kader, zugeordnete Spiele einschließlich Verlauf und Statistiken, Trainings mit Teilnahme und Kommentaren sowie die zugehörigen Pläne, Übungen und eingebetteten Taktiken. Der Serverbetreiber kann die Inhalte lesen; es gibt keine Ende-zu-Ende-Verschlüsselung.
+   In der Spieler-/Trainerverwaltung werden lokale und globale Personen-ID zusammen angezeigt, z. B. `2-AB`. Ohne globale ID erscheint nur die lokale Nummer. Für die Zuordnung auf einem anderen Gerät wird der globale Teil nach dem Bindestrich verwendet; er gilt nur für den zugehörigen Server.
 2. **Lesezugriff anzeigen:** Das Fenster zeigt Team-ID und achtstellige Lese-PIN einzeln kopierbar sowie einen QR-Code mit Team-ID, Lese-PIN, Serveradresse und Formatversion. Der QR-Code enthält weder Schreibschlüssel noch Server-PIN. Den Zugang vertraulich an die anderen Trainer weitergeben. Diese richten dieselbe Serververbindung ein und wählen **Team abonnieren**. Im Verknüpfen-Dialog ist die manuelle Eingabe oder optional das Einlesen des QR-Codes möglich: unter Android, macOS und Linux per Kamera oder Bilddatei, unter Windows per Bilddatei. Ein Scan füllt nur die Felder; erst **Abonnieren** lädt den Teamstand. Codes für andere Server oder mit Schreibschlüssel werden abgewiesen. Alternativ lässt sich ein gesicherter Zugang über **Team-Zugang wiederherstellen** einlesen.
    Sind unter Linux mehrere Kameras verfügbar, kann im Scanner über **Kamera wechseln** die gewünschte Kamera ausgewählt werden.
    Ein Tipp auf den angezeigten QR-Code öffnet ihn groß auf schwarzem Hintergrund. Erneut tippen oder Zurück wählen, um die Vollbildansicht zu schließen. Je nach Android-Version können Systemleisten sichtbar bleiben. Beim Scannen von einem Bildschirm Spiegelungen vermeiden und gegebenenfalls die Bildschirmhelligkeit erhöhen.

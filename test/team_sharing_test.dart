@@ -407,7 +407,7 @@ void main() {
     );
     await tester.tap(find.text('Zuordnen'));
     await tester.pumpAndSettle();
-    expect(find.text('Globale Personen-ID: A'), findsOneWidget);
+    expect(find.text('ID 1-A'), findsOneWidget);
     expect(
       (await tester.runAsync(
         () => PeopleRepository(database).load(),

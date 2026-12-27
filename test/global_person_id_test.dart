@@ -7,17 +7,17 @@ import 'package:volleyace/src/teams/players_page.dart';
 
 void main() {
   testWidgets(
-      'person directory distinguishes local and global IDs and searches global IDs',
+      'person directory displays and searches combined local and global IDs',
       (tester) async {
     final database =
         await databaseFactoryMemory.openDatabase('global-person-ui');
     addTearDown(database.close);
     await tester.runAsync(() => PeopleRepository(database).save(const [
           LocalPerson(
-              id: 1, memberNumber: 1, name: 'Lokale Person', isPlayer: true),
+              id: 1, memberNumber: 77, name: 'Lokale Person', isPlayer: true),
           LocalPerson(
               id: 2,
-              memberNumber: 2,
+              memberNumber: 88,
               name: 'Globale Person',
               isPlayer: true,
               globalId:
@@ -26,14 +26,27 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PlayersPage(database: database)));
     await tester.pumpAndSettle();
     expect(find.textContaining('ID 1 · Lokal'), findsOneWidget);
-    expect(find.textContaining('ID 2 · Global AB'), findsOneWidget);
+    expect(find.textContaining('ID 2-AB'), findsOneWidget);
+    await tester.enterText(
+        find.byKey(const ValueKey('players-filter')), '2-ab');
+    await tester.pumpAndSettle();
+    expect(find.text('Lokale Person'), findsNothing);
+    expect(find.text('Globale Person'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('players-filter')), 'AB');
     await tester.pumpAndSettle();
     expect(find.text('Lokale Person'), findsNothing);
     await tester.tap(find.text('Globale Person'));
     await tester.pumpAndSettle();
-    expect(find.text('Globale Personen-ID: AB'), findsOneWidget);
+    expect(find.text('ID 2-AB'), findsOneWidget);
     expect(find.text('Server-ID: server-instance-1'), findsOneWidget);
+    await tester.tap(find.byTooltip('Zurück zu Spielern'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('players-filter')), '1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lokale Person'));
+    await tester.pumpAndSettle();
+    expect(find.text('ID 1'), findsOneWidget);
+    expect(find.text('Nur lokal'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });
