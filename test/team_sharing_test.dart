@@ -3,12 +3,13 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride, TargetPlatform;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:image/image.dart' as image;
-import 'package:sembast/sembast_memory.dart';
+import 'package:sembast/sembast_memory.dart' hide Finder;
 import 'package:volleyace/src/settings/app_settings.dart';
 import 'package:volleyace/src/settings/server_connection_client.dart';
 import 'package:volleyace/src/sharing/team_sharing_repository.dart';
@@ -23,6 +24,28 @@ import 'package:volleyace/src/sharing/team_qr_input.dart';
 import 'package:volleyace/src/sharing/cloud_readonly.dart';
 import 'package:volleyace/src/analytics/match_stats_page.dart';
 import 'package:volleyace/src/training/training_page.dart';
+
+Future<void> expectQrData(WidgetTester tester, Finder finder, String data) async {
+  final qr = tester.widget<QrImageView>(finder);
+  final painter = tester
+      .widgetList<CustomPaint>(
+        find.descendant(of: finder, matching: find.byType(CustomPaint)),
+      )
+      .map((widget) => widget.painter)
+      .whereType<QrPainter>()
+      .single;
+  final rendered = (await tester.runAsync(() async {
+    final actual = await painter.toImageData(256);
+    final expected = await QrPainter(
+      data: data,
+      version: QrVersions.auto,
+      gapless: qr.gapless,
+      errorCorrectionLevel: qr.errorCorrectionLevel,
+    ).toImageData(256);
+    return (actual!.buffer.asUint8List(), expected!.buffer.asUint8List());
+  }))!;
+  expect(rendered.$1, orderedEquals(rendered.$2));
+}
 
 class MemoryTeamKeys implements TeamKeyStore {
   final values = <String, String>{};
@@ -550,10 +573,80 @@ void main() {
         }))!;
         expect(rendered.$1, orderedEquals(rendered.$2));
         expect(qr.backgroundColor, Colors.white);
+        final originalSize = tester.getSize(
+          find.byKey(const ValueKey('team-access-qr')),
+        );
+        await tester.tap(find.byKey(const ValueKey('team-access-qr')));
+        await tester.pumpAndSettle();
+        final fullscreen = find.byKey(
+          const ValueKey('team-access-qr-fullscreen'),
+        );
+        expect(fullscreen, findsOneWidget);
+        final fullscreenQr = tester.widget<QrImageView>(fullscreen);
+        await expectQrData(tester, fullscreen, expectedAccess);
+        expect(fullscreenQr.backgroundColor, Colors.white);
+        expect(tester.getSize(fullscreen).width, greaterThan(originalSize.width));
+        expect(
+          tester
+              .widget<Scaffold>(
+                find.byKey(const ValueKey('team-access-qr-fullscreen-page')),
+              )
+              .backgroundColor,
+          Colors.black,
+        );
+        await tester.tap(fullscreen);
+        await tester.pumpAndSettle();
+        expect(fullscreen, findsNothing);
+        expect(find.byKey(const ValueKey('team-access-qr')), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.tap(find.text('Schließen'));
         await tester.pumpAndSettle();
       }
+    },
+  );
+
+  testWidgets(
+    'Android fullscreen QR restores system UI when closed',
+    (tester) async {
+      final published = (await tester.runAsync(
+        () => repository.publish(team),
+      ))!;
+      final modes = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+          modes.add(call.arguments as String);
+        }
+        return null;
+      });
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TeamSharingPage(database: database, repository: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(ValueKey('show-read-access-${published.recordKey}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('team-access-qr')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('team-access-qr')));
+      await tester.pumpAndSettle();
+      expect(modes.last, 'SystemUiMode.immersiveSticky');
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(modes.last, 'SystemUiMode.edgeToEdge');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
@@ -844,6 +937,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Schreibzugang sichern'), findsOneWidget);
       expect(find.byKey(const ValueKey('team-access-qr')), findsOneWidget);
+      final writeAccess = (await tester.runAsync(
+        () => repository.accessBackup(published, includeWriteKey: true),
+      ))!;
+      await tester.ensureVisible(find.byKey(const ValueKey('team-access-qr')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('team-access-qr')));
+      await tester.pumpAndSettle();
+      await expectQrData(
+        tester,
+        find.byKey(const ValueKey('team-access-qr-fullscreen')),
+        writeAccess,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('team-access-qr')), findsOneWidget);
       expect(
         tester
             .widget<SelectableText>(
@@ -948,6 +1056,47 @@ void main() {
     );
     expect(invitation.id, teamIdAlias(published.id));
     expect(invitation.pin, server.readPIN);
+  });
+
+  test('Linux camera decodes a low-contrast phone display', () async {
+    final published = await repository.publish(team);
+    final access = await repository.accessBackup(published);
+    final rendered = (await QrPainter(
+      data: access,
+      version: QrVersions.auto,
+    ).toImageData(320))!;
+    final qrImage = image.decodePng(rendered.buffer.asUint8List())!;
+    final canvas = image.Image(width: 640, height: 480);
+    image.fill(canvas, color: image.ColorRgb8(0, 0, 0));
+    image.fillRect(
+      canvas,
+      x1: 140,
+      y1: 40,
+      x2: 499,
+      y2: 399,
+      color: image.ColorRgb8(255, 255, 255),
+    );
+    image.compositeImage(canvas, qrImage, dstX: 160, dstY: 60);
+    final luminance = Uint8List(656 * 480);
+    for (var y = 0; y < 480; y++) {
+      for (var x = 0; x < 640; x++) {
+        luminance[y * 656 + x] = canvas.getPixel(x, y).r < 128 ? 100 : 120;
+      }
+    }
+    luminance[0] = 0;
+    luminance[1] = 255;
+
+    expect(TeamQrInput.decodeLuminance(luminance, 640, 480, 656), access);
+  });
+
+  test('Linux camera reports when no QR code is present', () {
+    final luminance = Uint8List.fromList(
+      List.generate(100 * 100, (index) => index.isEven ? 100 : 120),
+    );
+    expect(
+      () => TeamQrInput.decodeLuminance(luminance, 100, 100, 100),
+      throwsFormatException,
+    );
   });
 
   test('Linux exposes live camera scanning', () {

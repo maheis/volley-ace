@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
@@ -294,16 +298,28 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                         Center(
                             child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 260),
-                          child: AspectRatio(
-                            aspectRatio: 1,
-                            child: QrImageView(
-                              key: const ValueKey('team-access-qr'),
-                              data: access,
-                              backgroundColor: Colors.white,
-                              padding: const EdgeInsets.all(20),
-                              semanticsLabel: write
-                                  ? 'Vertraulicher Team-Schreibzugang als QR-Code'
-                                  : 'Team-Lesezugang als QR-Code',
+                          child: Tooltip(
+                            message: 'QR-Code vergrößern',
+                            child: InkWell(
+                              onTap: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  fullscreenDialog: true,
+                                  builder: (_) => _FullScreenTeamQr(
+                                      access: access, write: write),
+                                ),
+                              ),
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: QrImageView(
+                                  key: const ValueKey('team-access-qr'),
+                                  data: access,
+                                  backgroundColor: Colors.white,
+                                  padding: const EdgeInsets.all(20),
+                                  semanticsLabel: write
+                                      ? 'Vertraulicher Team-Schreibzugang als QR-Code'
+                                      : 'Team-Lesezugang als QR-Code',
+                                ),
+                              ),
                             ),
                           ),
                         )),
@@ -483,6 +499,84 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                     ),
                 ],
               ),
+      );
+}
+
+class _FullScreenTeamQr extends StatefulWidget {
+  const _FullScreenTeamQr({required this.access, required this.write});
+
+  final String access;
+  final bool write;
+
+  @override
+  State<_FullScreenTeamQr> createState() => _FullScreenTeamQrState();
+}
+
+class _FullScreenTeamQrState extends State<_FullScreenTeamQr> {
+  bool get _useImmersiveMode =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  void _setSystemUiMode(SystemUiMode mode) {
+    unawaited(SystemChrome.setEnabledSystemUIMode(mode).catchError(
+      (Object error, StackTrace stack) {
+        FlutterError.reportError(FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          context: ErrorDescription('beim Ändern der Vollbildansicht'),
+        ));
+      },
+    ));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_useImmersiveMode) _setSystemUiMode(SystemUiMode.immersiveSticky);
+  }
+
+  @override
+  void dispose() {
+    if (_useImmersiveMode) _setSystemUiMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          key: const ValueKey('team-access-qr-fullscreen-page'),
+          backgroundColor: Colors.black,
+          body: SafeArea(
+            child: Semantics(
+              button: true,
+              label: 'QR-Code-Vollbild schließen',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop(),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final size =
+                        math.min(constraints.maxWidth, constraints.maxHeight);
+                    return Center(
+                      child: SizedBox.square(
+                        dimension: size,
+                        child: QrImageView(
+                          key: const ValueKey('team-access-qr-fullscreen'),
+                          data: widget.access,
+                          backgroundColor: Colors.white,
+                          padding: EdgeInsets.all(size * 0.08),
+                          semanticsLabel: widget.write
+                              ? 'Vertraulicher Team-Schreibzugang als QR-Code'
+                              : 'Team-Lesezugang als QR-Code',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
       );
 }
 

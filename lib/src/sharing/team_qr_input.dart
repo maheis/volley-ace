@@ -161,15 +161,17 @@ class TeamQrInput {
       );
     }
     final pixels = Int32List(width * height);
+    final histogram = List<int>.filled(256, 0);
     for (var y = 0; y < height; y++) {
       final rowOffset = y * bytesPerRow;
       final pixelRowOffset = y * width;
       for (var x = 0; x < width; x++) {
         final value = bytes[rowOffset + x];
         pixels[pixelRowOffset + x] = (value << 16) | (value << 8) | value;
+        histogram[value]++;
       }
     }
-    try {
+    String decode() {
       final source = zxing.RGBLuminanceSource(width, height, pixels);
       final hints = zxing.DecodeHints()..put(zxing.DecodeHintType.tryHarder);
       return zxing.QRCodeReader()
@@ -178,7 +180,42 @@ class TeamQrInput {
             hints: hints,
           )
           .text;
-    } catch (_) {
+    }
+
+    try {
+      return decode();
+    } on zxing.ReaderException {
+      final cutoff = pixels.length ~/ 100;
+      var cumulative = 0;
+      var low = 0;
+      var high = 255;
+      for (var value = 0; value < 256; value++) {
+        cumulative += histogram[value];
+        if (cumulative > cutoff) {
+          low = value;
+          break;
+        }
+      }
+      cumulative = 0;
+      for (var value = 255; value >= 0; value--) {
+        cumulative += histogram[value];
+        if (cumulative > cutoff) {
+          high = value;
+          break;
+        }
+      }
+      if (high > low && high - low < 255) {
+        for (var index = 0; index < pixels.length; index++) {
+          final value = ((pixels[index] & 0xff) - low) * 255 ~/ (high - low);
+          final adjusted = value.clamp(0, 255);
+          pixels[index] = (adjusted << 16) | (adjusted << 8) | adjusted;
+        }
+        try {
+          return decode();
+        } on zxing.ReaderException {
+          throw const FormatException('Kein lesbarer QR-Code im Kamerabild.');
+        }
+      }
       throw const FormatException('Kein lesbarer QR-Code im Kamerabild.');
     }
   }
@@ -259,7 +296,7 @@ class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
       if (!mounted) return;
       final nextController = CameraController(
         _cameras[index],
-        ResolutionPreset.low,
+        ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.yuv420,
       );
@@ -429,7 +466,10 @@ class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
           ),
           const Padding(
             padding: EdgeInsets.all(16),
-            child: Text('QR-Code vor die Kamera halten'),
+            child: Text(
+              'QR-Code vor die Kamera halten und Spiegelungen vermeiden',
+              textAlign: TextAlign.center,
+            ),
           ),
         ],
       ),

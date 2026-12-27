@@ -19,6 +19,7 @@ class FakeCamera extends CameraPlatform {
   String? failCamera;
   Completer<void>? initializeGate;
   int nextId = 0;
+  final resolutions = <ResolutionPreset?>[];
   final frames = StreamController<CameraImageData>.broadcast();
 
   @override
@@ -38,6 +39,7 @@ class FakeCamera extends CameraPlatform {
     bool enableAudio = false,
   }) async {
     events.add('open ${cameraDescription.name}');
+    resolutions.add(resolutionPreset);
     if (cameraDescription.name == failCamera) {
       throw CameraException('camera_failed', 'Kamera nicht verfügbar');
     }
@@ -120,7 +122,8 @@ void main() {
     );
     await tester.tap(find.text('Open scanner'));
     await tester.pumpAndSettle();
-    expect(find.text('QR-Code vor die Kamera halten'), findsOneWidget);
+    expect(find.textContaining('QR-Code vor die Kamera halten'), findsOneWidget);
+    expect(camera.resolutions, [ResolutionPreset.high]);
     await tester.tap(find.byTooltip('Kamera wechseln'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CheckedPopupMenuItem<int>).last);
@@ -134,6 +137,7 @@ void main() {
       'close 1',
       'open Test camera 2',
     ]);
+    expect(camera.resolutions.last, ResolutionPreset.high);
 
     final rendered = (await tester.runAsync(
       () => QrPainter(
