@@ -696,11 +696,13 @@ class TeamsPage extends StatefulWidget {
       {super.key,
       required this.database,
       this.initialTeamId,
-      this.initialSection});
+      this.initialSection,
+      this.initialPlayerId});
 
   final Database database;
   final int? initialTeamId;
   final String? initialSection;
+  final int? initialPlayerId;
 
   @override
   State<TeamsPage> createState() => _TeamsPageState();
@@ -740,6 +742,9 @@ class _TeamsPageState extends State<TeamsPage> {
   LocalPerson? _selectedPlayerPerson;
   LocalPerson? _selectedCoachPerson;
   int? _selectedPlayerId;
+  int? _playerStatsTeamId;
+  int? _playerStatsSeason;
+  DateTimeRange? _playerStatsDateRange;
   int? _selectedCoachId;
   int _nextTeamId = 1;
   bool _isLoaded = false;
@@ -820,6 +825,10 @@ class _TeamsPageState extends State<TeamsPage> {
           _teams.where((team) => team.id == widget.initialTeamId).firstOrNull;
       if (initialTeam != null) {
         _openTeam(initialTeam, section: widget.initialSection);
+        if (widget.initialSection == 'player-stats' &&
+            widget.initialPlayerId != null) {
+          setState(() => _selectedPlayerId = widget.initialPlayerId);
+        }
       }
     }
   }
@@ -932,6 +941,10 @@ class _TeamsPageState extends State<TeamsPage> {
 
   void _handleSystemBack() {
     if (_selectedTeamId == null) return;
+    if (_activeSection == 'player-stats' && widget.initialPlayerId != null) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() {
       if (_activeSection == 'player-stats') {
         _activeSection = 'players';
@@ -950,6 +963,9 @@ class _TeamsPageState extends State<TeamsPage> {
 
   void _showPlayerStats(TeamPlayer player) => setState(() {
         _selectedPlayerId = player.id;
+        _playerStatsTeamId = null;
+        _playerStatsSeason = null;
+        _playerStatsDateRange = null;
         _activeSection = 'player-stats';
       });
 
@@ -1928,17 +1944,45 @@ class _TeamsPageState extends State<TeamsPage> {
         return linkedTeam.id == team.id && linkedPlayer.id == player.id;
       });
     }).toList();
-    final chartMatches = playerMatchRecordsForTeamPlayer(
-      matches: _matches.map((match) => MatchGame.fromJson(match)).toList(),
+    final allMatches = _matches.map((match) => MatchGame.fromJson(match)).toList();
+    final allPlayerMatches = playerMatchRecordsForTeamPlayer(
+      matches: allMatches,
       team: team,
       player: player,
       linkedTeams: linkedTeams,
     );
+    final originals = {for (final match in allMatches) match.id: match};
+    final seasons = <int>{
+      for (final match in allPlayerMatches)
+        match.matchDateTime.month >= 7
+            ? match.matchDateTime.year
+            : match.matchDateTime.year - 1,
+      DateTime.now().month >= 7 ? DateTime.now().year : DateTime.now().year - 1,
+    }.toList()
+      ..sort((a, b) => b.compareTo(a));
+    final chartMatches = allPlayerMatches.where((match) {
+      final original = originals[match.id]!;
+      final originalPlayer = original.players
+          .where((entry) => entry.id == match.players.single.id)
+          .firstOrNull;
+      final teamId = original.teamId ?? originalPlayer?.sourceTeamId;
+      if (_playerStatsTeamId != null && teamId != _playerStatsTeamId) {
+        return false;
+      }
+      return playerStatisticsDateMatches(
+        match.matchDateTime,
+        season: _playerStatsSeason,
+        range: _playerStatsDateRange,
+      );
+    }).toList();
     final games = chartMatches
         .map(
           (match) => _PlayerMatchStats(
             match: match.toJson(),
-            events: match.events.map((event) => event.toJson()).toList(),
+            events: match.events
+                .where((event) => event.scorerIds.contains(match.players.single.id))
+                .map((event) => event.toJson())
+                .toList(),
             matchId: match.id,
           ),
         )
@@ -1977,7 +2021,13 @@ class _TeamsPageState extends State<TeamsPage> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           tooltip: 'Zurück zu Spielern',
-          onPressed: () => _openTeam(team, section: 'players'),
+          onPressed: () {
+            if (widget.initialPlayerId != null) {
+              Navigator.of(context).pop();
+            } else {
+              _openTeam(team, section: 'players');
+            }
+          },
         ),
       ),
       body: ListView(
@@ -1998,15 +2048,75 @@ class _TeamsPageState extends State<TeamsPage> {
             ),
           ),
           const SizedBox(height: 12),
+          DropdownButtonFormField<int?>(
+            key: const ValueKey('player-stats-team-filter'),
+            initialValue: _playerStatsTeamId,
+            decoration: const InputDecoration(labelText: 'Mannschaft'),
+            items: [
+              const DropdownMenuItem<int?>(value: null, child: Text('Alle Mannschaften')),
+              for (final linkedTeam in linkedTeams)
+                DropdownMenuItem<int?>(
+                  value: linkedTeam.id,
+                  child: Text(linkedTeam.name.isEmpty ? 'Unbenanntes Team' : linkedTeam.name),
+                ),
+            ],
+            onChanged: (value) => setState(() => _playerStatsTeamId = value),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int?>(
+            key: const ValueKey('player-stats-season-filter'),
+            initialValue: _playerStatsSeason,
+            decoration: const InputDecoration(labelText: 'Saison'),
+            items: [
+              const DropdownMenuItem<int?>(value: null, child: Text('Alle Saisons')),
+              for (final season in seasons)
+                DropdownMenuItem<int?>(
+                  value: season,
+                  child: Text('$season/${season + 1}'),
+                ),
+            ],
+            onChanged: (value) => setState(() => _playerStatsSeason = value),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('player-stats-date-filter'),
+                icon: const Icon(Icons.date_range),
+                label: Text(_playerStatsDateRange == null
+                    ? 'Zeitraum wählen'
+                    : '${_formatDate(_playerStatsDateRange!.start)} – ${_formatDate(_playerStatsDateRange!.end)}'),
+                onPressed: () async {
+                  final range = await showDateRangePicker(
+                    context: context,
+                    firstDate: DateTime(1900),
+                    lastDate: DateTime(2100, 12, 31),
+                    initialDateRange: _playerStatsDateRange,
+                  );
+                  if (range != null && mounted) {
+                    setState(() => _playerStatsDateRange = range);
+                  }
+                },
+              ),
+              if (_playerStatsDateRange != null)
+                TextButton(
+                  onPressed: () => setState(() => _playerStatsDateRange = null),
+                  child: const Text('Zeitraum zurücksetzen'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           if (games.isEmpty)
             const Text(
-                'Für diesen Spieler wurden noch keine Punktewertungen erfasst.')
+                'Für diese Auswahl wurden keine Spiele gefunden.')
           else ...[
             MatchStatsTrendChart(
               title: 'Zeitverlauf Punkte und Fehler',
               samples: chartSamples,
               timeoutMarkers: chartTimeouts,
               matchRanges: matchTimeRangesFor(chartMatches),
+              showTimeLabels: false,
               height: 220,
             ),
             const SizedBox(height: 12),
@@ -2269,6 +2379,21 @@ class _DetailTile extends StatelessWidget {
       );
 }
 
+bool playerStatisticsDateMatches(DateTime date,
+    {int? season, DateTimeRange? range}) {
+  if (season != null &&
+      (date.isBefore(DateTime(season, 7, 1)) ||
+          !date.isBefore(DateTime(season + 1, 7, 1)))) {
+    return false;
+  }
+  if (range != null &&
+      (date.isBefore(DateTime(range.start.year, range.start.month, range.start.day)) ||
+          !date.isBefore(DateTime(range.end.year, range.end.month, range.end.day + 1)))) {
+    return false;
+  }
+  return true;
+}
+
 List<MatchGame> playerMatchRecordsForTeamPlayer({
   required List<MatchGame> matches,
   required Team team,
@@ -2298,9 +2423,15 @@ List<MatchGame> playerMatchRecordsForTeamPlayer({
           (match.teamId == linkedTeam.id
               ? match.players
                   .where((candidate) =>
-                      candidate.teamPlayerId == linkedTeamPlayer.id ||
+                      candidate.teamPlayerId == null &&
                       candidate.name.trim().toLowerCase() ==
-                          linkedTeamPlayer.name.trim().toLowerCase())
+                          linkedTeamPlayer.name.trim().toLowerCase() &&
+                      linkedTeam.players.where((other) =>
+                          other.name.trim().toLowerCase() ==
+                          candidate.name.trim().toLowerCase()).length == 1 &&
+                      match.players.where((other) =>
+                          other.name.trim().toLowerCase() ==
+                          candidate.name.trim().toLowerCase()).length == 1)
                   .firstOrNull
               : null);
       if (candidatePlayer == null) continue;
@@ -2318,9 +2449,7 @@ List<MatchGame> playerMatchRecordsForTeamPlayer({
             sourceTeamId: team.id,
           ),
         ],
-        events: match.events
-            .where((event) => event.scorerIds.contains(matchPlayer!.id))
-            .toList(),
+        events: match.events,
       ),
     );
   }

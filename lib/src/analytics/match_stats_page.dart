@@ -1106,6 +1106,10 @@ List<MatchTrendSample> matchPlayerTrendSamples(
       if (sourcePlayer != null && event.scorerIds.contains(sourcePlayer.id)) {
         return true;
       }
+      if ((event.kind == 'point' || event.kind == 'error') &&
+          event.scorerIds.isNotEmpty) {
+        return false;
+      }
       bool nameMatches(String? name, int? number) =>
           name?.trim().toLowerCase() ==
               combinedPlayer.name.trim().toLowerCase() &&
@@ -5645,6 +5649,7 @@ class _MatchStatsPageState extends State<MatchStatsPage> {
               samples: _trendSamples(match, sourceMatches: sourceMatches),
               timeoutMarkers: _timeoutMarkers(match),
               matchRanges: matchRanges,
+              showTimeLabels: sourceMatches == null,
               height: 220,
             ),
             if (sourceMatches != null && sourceMatches.length > 1) ...[
@@ -6517,6 +6522,7 @@ class _TrendChartCard extends StatefulWidget {
     this.comparisonMode = false,
     this.matchLabels = const <String>[],
     this.showOpponentErrors = true,
+    this.showTimeLabels = true,
     required this.height,
   });
 
@@ -6527,6 +6533,7 @@ class _TrendChartCard extends StatefulWidget {
   final bool comparisonMode;
   final List<String> matchLabels;
   final bool showOpponentErrors;
+  final bool showTimeLabels;
   final double height;
 
   @override
@@ -6649,6 +6656,7 @@ class _TrendChartCardState extends State<_TrendChartCard> {
                               comparisonMode: widget.comparisonMode,
                               matchLabels: widget.matchLabels,
                               showOpponentErrors: widget.showOpponentErrors,
+                              showTimeLabels: widget.showTimeLabels,
                             ),
                             child: const SizedBox.expand(),
                           ),
@@ -6673,6 +6681,7 @@ class MatchStatsTrendChart extends StatelessWidget {
     this.comparisonMode = false,
     this.matchLabels = const <String>[],
     this.showOpponentErrors = true,
+    this.showTimeLabels = true,
     required this.height,
   });
 
@@ -6683,6 +6692,7 @@ class MatchStatsTrendChart extends StatelessWidget {
   final bool comparisonMode;
   final List<String> matchLabels;
   final bool showOpponentErrors;
+  final bool showTimeLabels;
   final double height;
 
   @override
@@ -6694,6 +6704,7 @@ class MatchStatsTrendChart extends StatelessWidget {
         comparisonMode: comparisonMode,
         matchLabels: matchLabels,
         showOpponentErrors: showOpponentErrors,
+        showTimeLabels: showTimeLabels,
         height: height,
       );
 }
@@ -6791,6 +6802,7 @@ class _TrendChartPainter extends CustomPainter {
     required this.comparisonMode,
     required this.matchLabels,
     required this.showOpponentErrors,
+    required this.showTimeLabels,
   });
 
   final List<MatchTrendSample> samples;
@@ -6798,6 +6810,7 @@ class _TrendChartPainter extends CustomPainter {
   final List<MatchTimeRange> matchRanges;
   final bool comparisonMode;
   final bool showOpponentErrors;
+  final bool showTimeLabels;
 
   final List<String> matchLabels;
 
@@ -7048,6 +7061,7 @@ class _TrendChartPainter extends CustomPainter {
       }
       return;
     }
+    if (!showTimeLabels) return;
     final startLabel = TextPainter(
       text: TextSpan(text: formatTime(firstTime), style: axisLabelStyle),
       textDirection: TextDirection.ltr,
@@ -7089,7 +7103,9 @@ class _TrendChartPainter extends CustomPainter {
         oldDelegate.comparisonMode != comparisonMode ||
         oldDelegate.matchLabels != matchLabels ||
         oldDelegate.timeoutMarkers != timeoutMarkers ||
-        oldDelegate.matchRanges != matchRanges;
+        oldDelegate.matchRanges != matchRanges ||
+        oldDelegate.showTimeLabels != showTimeLabels ||
+        oldDelegate.showOpponentErrors != showOpponentErrors;
   }
 }
 
@@ -8560,6 +8576,7 @@ class _PlayerGameCategoryTables extends StatelessWidget {
                                 .toList()
                             : const <String>[],
                         showOpponentErrors: false,
+                        showTimeLabels: sourceMatches == null,
                         height: 180,
                       ),
                       const SizedBox(height: 8),

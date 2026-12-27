@@ -439,7 +439,9 @@ class AppBackupService {
           else
             pw.SizedBox(
               height: 220,
-              child: _timelineChart(sortedEvents, matchTimes: matchTimes),
+              child: _timelineChart(sortedEvents, matchTimes: matchTimes,
+                  matchRanges: matchTimeRangesFor(orderedSourceMatches ?? [match]),
+                  showTimeLabels: orderedSourceMatches == null),
             ),
           if (orderedSourceMatches != null &&
               orderedSourceMatches.length > 1) ...[
@@ -493,6 +495,8 @@ class AppBackupService {
                       .where((event) => event.scorerIds.contains(player.id))
                       .toList(),
                   matchTimes: matchTimes,
+                  matchRanges: matchTimeRangesFor(orderedSourceMatches ?? [match]),
+                  showTimeLabels: orderedSourceMatches == null,
                   trendSamples: matchPlayerTrendSamples(
                     match,
                     orderedSourceMatches ?? <MatchGame>[match],
@@ -772,7 +776,9 @@ class AppBackupService {
         heading('Zeitverlauf · ${match.opponentTeam}'),
         pw.SizedBox(height: 12),
         pw.SizedBox(
-            height: 310, child: _timelineChart(events, matchTimes: matchTimes)),
+            height: 310, child: _timelineChart(events, matchTimes: matchTimes,
+                matchRanges: matchTimeRangesFor(sourceMatches ?? [match]),
+                showTimeLabels: sourceMatches == null)),
         if (sourceMatches != null && sourceMatches.length > 1) ...[
           pw.SizedBox(height: 18),
           heading('Spielvergleich · je Partie ab 0'),
@@ -829,6 +835,8 @@ class AppBackupService {
                       .where((event) => event.scorerIds.contains(player.id))
                       .toList(),
                   matchTimes: matchTimes,
+                  matchRanges: matchTimeRangesFor(sourceMatches ?? [match]),
+                  showTimeLabels: sourceMatches == null,
                   trendSamples: matchPlayerTrendSamples(
                     match,
                     sourceMatches ?? <MatchGame>[match],
@@ -1402,6 +1410,8 @@ class AppBackupService {
   static pw.Widget _timelineChart(
     List<MatchEvent> events, {
     List<DateTime> matchTimes = const <DateTime>[],
+    List<MatchTimeRange> matchRanges = const <MatchTimeRange>[],
+    bool showTimeLabels = true,
     List<MatchTrendSample>? trendSamples,
     bool comparisonMode = false,
     List<String> matchLabels = const <String>[],
@@ -1411,6 +1421,8 @@ class AppBackupService {
         trendSamples,
         comparisonMode: comparisonMode,
         matchLabels: matchLabels,
+        matchRanges: matchRanges,
+        showTimeLabels: showTimeLabels,
       );
     }
     final timelineEvents = events
@@ -1506,40 +1518,57 @@ class AppBackupService {
         opponentSetScore = 0;
       }
     }
-    return _playerTimelineChartFromSamples(samples);
+    return _playerTimelineChartFromSamples(samples,
+        matchRanges: matchRanges, showTimeLabels: showTimeLabels);
   }
 
   static pw.Widget _playerTimelineChartFromSamples(
     List<MatchTrendSample> samples, {
     bool comparisonMode = false,
     List<String> matchLabels = const <String>[],
+    List<MatchTimeRange> matchRanges = const <MatchTimeRange>[],
+    bool showTimeLabels = true,
   }) {
     if (samples.isEmpty) return pw.Text('Keine Punktdaten.');
 
+    double rawPosition(DateTime time) => matchRanges.length > 1
+        ? compressedMatchTimelinePosition(time, matchRanges)
+        : time.millisecondsSinceEpoch.toDouble();
+    final firstPosition = rawPosition(samples.first.time);
+    final positions = [
+      for (final sample in samples) rawPosition(sample.time) - firstPosition,
+    ];
     final pointData = <pw.PointChartValue>[
       for (var index = 0; index < samples.length; index++)
-        pw.PointChartValue(index.toDouble(), samples[index].points.toDouble()),
+        pw.PointChartValue(positions[index], samples[index].points.toDouble()),
     ];
     final errorData = <pw.PointChartValue>[
       for (var index = 0; index < samples.length; index++)
-        pw.PointChartValue(index.toDouble(), samples[index].errors.toDouble()),
+        pw.PointChartValue(positions[index], samples[index].errors.toDouble()),
     ];
     final opponentErrorData = <pw.PointChartValue>[
       for (var index = 0; index < samples.length; index++)
         pw.PointChartValue(
-          index.toDouble(),
+          positions[index],
           samples[index].opponentErrors.toDouble(),
         ),
     ];
-    final end = (samples.length - 1).toDouble();
-    if (end <= 0) return pw.Text('Keine Punktdaten.');
+    if (samples.length < 2) return pw.Text('Keine Punktdaten.');
+    final end = math.max(1.0, positions.last);
     final chartEnd = comparisonMode && matchLabels.isNotEmpty
         ? matchLabels.length.toDouble()
         : end;
     final middle = chartEnd / 2;
-    String labelAt(double position) => _formatPdfDateTime(
-          samples[position.round().clamp(0, samples.length - 1)].time,
-        );
+    String labelAt(double position) {
+      var index = 0;
+      for (var i = 1; i < positions.length; i++) {
+        if ((positions[i] - position).abs() < (positions[index] - position).abs()) {
+          index = i;
+        }
+      }
+      final time = samples[index].time;
+      return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+    }
     final dateLabels = [labelAt(0), labelAt(middle), labelAt(end)];
     final maxValue = samples.fold<int>(0, (maximum, sample) {
       return math.max(
@@ -1715,6 +1744,7 @@ class AppBackupService {
         final index = (value - 0.5).round().clamp(0, matchLabels.length - 1);
         return matchLabels[index];
       }
+      if (!showTimeLabels) return '';
       if (value <= 0) return dateLabels.first;
       if (value >= end) return dateLabels.last;
       return dateLabels[1];
@@ -1790,6 +1820,7 @@ class AppBackupService {
                                 index < samples.length - 1;
                                 index++)
                               pw.Expanded(
+                                flex: math.max(1, (positions[index + 1] - positions[index]).round()),
                                 child: pw.Container(
                                   color: statusColor(samples[index]),
                                 ),
@@ -1844,6 +1875,7 @@ class AppBackupService {
                     children: [
                       for (var index = 1; index < samples.length; index++)
                         pw.Expanded(
+                          flex: math.max(1, (positions[index] - positions[index - 1]).round()),
                           child: pw.Container(
                             alignment: pw.Alignment.centerRight,
                             child: samples[index].endsMatch

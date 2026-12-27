@@ -425,6 +425,9 @@ class _PlayersPageState extends State<PlayersPage> {
 
   Widget _buildForm(LocalPerson person) {
     final linked = _linkedTeams(person);
+    final playerTeams = linked
+        .where((team) => team.players.any((player) => player.personId == person.id))
+        .toList();
     return Form(
       key: _formKey,
       child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -471,6 +474,38 @@ class _PlayersPageState extends State<PlayersPage> {
               if (person.isPlayer) 'Spieler',
               if (person.isCoach) 'Trainer',
             ].join(' · ')}',
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (person.id != 0 && person.isPlayer) ...[
+          OutlinedButton.icon(
+            key: const ValueKey('open-person-statistics'),
+            onPressed: () {
+              Navigator.of(context).push<void>(MaterialPageRoute<void>(
+                builder: (_) {
+                  if (playerTeams.isEmpty) {
+                    return Scaffold(
+                      appBar: AppBar(title: Text('Statistik: ${person.visibleName}')),
+                      body: const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Für diesen Spieler ist keine Mannschaft verknüpft.'),
+                      ),
+                    );
+                  }
+                  final team = playerTeams.first;
+                  final player = team.players.firstWhere(
+                      (entry) => entry.personId == person.id);
+                  return TeamsPage(
+                    database: widget.database,
+                    initialTeamId: team.id,
+                    initialSection: 'player-stats',
+                    initialPlayerId: player.id,
+                  );
+                },
+              ));
+            },
+            icon: const Icon(Icons.bar_chart_outlined),
+            label: const Text('Spielerstatistik'),
           ),
           const SizedBox(height: 16),
         ],

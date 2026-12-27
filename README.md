@@ -334,7 +334,8 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] aufschläger oben anbieten bei aufschlag buchung
 - [x] punkte stand muss auch händisch editiert werden können, wenn schiris fehler gemacht haben (im verlauf vermerlken)
 - [x] tippt man ein "sonstiges" ein, darf zeit erst nach der letzten texteingabe loslaufen, sprich tippen setzt zeit immer wieder zurück...
-- [ ] statistik pro spieler auf dem spieler
+- [x] statistik pro spieler auf dem spieler, pro mannschaft und über alle mannschaften hinweg mit zeitraum/saison filter
+- [x] statistik uhrzeit nur bei Einzelpunktwertung sonst einfach kontinuierlicher Verlauf
 - [ ] neue Buchungen <- ?
 - [ ] 
 - [x] Kamera unter Linux für QR-Code-Scan nutzbar
@@ -409,6 +410,8 @@ Statistik, Gesamtexport und Spielverlauf bieten beim PDF-Export drei Layouts:
 - **DIN A4 Kachel (zum Kleben):** Der fortlaufende Statistikbericht wird ohne Umbruch neu zu layouten in feste A4-Fenster aufgeteilt und an den Blattgrenzen hart abgeschnitten. Oben gibt es keinen Rand, seitlich und unten jeweils 0,5 cm; der untere Rand dient als Schnitt-/Klebekante.
 
 Bei mehreren ausgewaehlten Spielen zeigen App und Statistikexport zuerst den fortlaufend aggregierten Zeitverlauf und darunter einen Spielvergleich. Auch unter dem jeweiligen Gesamtverlauf jedes Spielers steht ein eigener Spielvergleich. Im Vergleich beginnen Punkte, Fehler und Gegnerfehler je Partie bei 0; die Spiele stehen chronologisch in gleich breiten Abschnitten nebeneinander. Wie im Gesamtdiagramm stehen Gruen fuer Punkte, Rot fuer Fehler und Blau fuer Gegnerfehler.
+
+Die Spielerstatistik ist auch in den Spieler-Stammdaten erreichbar und kann auf eine verknuepfte Mannschaft, eine Saison (1. Juli bis 30. Juni) und einen einschliesslichen Datumszeitraum eingeschraenkt werden. Die Filter wirken gemeinsam. Spiele lassen sich nur zuordnen, solange die zugehoerige Spielerverknuepfung vorhanden ist; alte Eintraege ohne Spieler-ID werden nur bei eindeutiger Namenszuordnung beruecksichtigt. In zusammengefassten Verlaeufen werden Spielzeiten ohne die Pausen zwischen den Spielen aneinandergehaengt und keine Uhrzeiten an der Achse angezeigt. In Einzelpunktwertungen bleiben Uhrzeiten sichtbar; dies gilt auch fuer den PDF-Export.
 
 Unterkategorien bleiben als separate Detailtabelle erhalten. Beide Layouts enthalten ausserdem Fehler pro Spieler nach Fehlerart mit Anzahl und Gesamtsumme; Spieler ohne Fehler werden mit 0 ausgewiesen. An den Spieler-Zeitverlaeufen stehen Punkte und Fehler zusaetzlich als Zahlen. Sehr grosse Kategorie- oder Uebersichtstabellen werden auf Folgeseiten fortgesetzt. Bei mehreren Partien folgen die Einzelberichte nach demselben Aufbau; Spielbericht und Verlauf bleiben im Gesamtexport enthalten.
 
