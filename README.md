@@ -324,12 +324,12 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] cloud-sync
   - [x] teamid zu kompliziert,vereinfachen oder teamnamen als alias?
   - [ ] auto sync!
-  - [ ] was ist wenn ich die freigabe aufhebe? was passiert bei den anderen clients?
+  - [x] Halbautomatischer Abgleich: neue Lesestände bestätigen und eigene Veröffentlichungen gesammelt synchronisieren
+  - [ ] wird eine teamfreigabe aufgehoben sollen das team bei den anderen Clients entfernt werden!
   - [ ] schreibend...
   - [x] Spieler-ID und Global-ID gemeinsam anzeigen, getrennt durch einen Bindestrich
   - [x] Team-ID und Lese-PIN bei einem fehlgeschlagenen Abonnement beibehalten
 - [ ] mikrofon auswahl bei punktewertung spracheingabe (wenn z.B. bluetoothbox angeschlossen!)
-- [ ] 
 - [x] zuspieler markieren bei zuspiel themen (bei u13 die postion 2, bei u15 die postion 3)
 - [x] aufschläger oben anbieten bei aufschlag buchung
 - [x] punkte stand muss auch händisch editiert werden können, wenn schiris fehler gemacht haben (im verlauf vermerlken)
@@ -337,13 +337,12 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [x] statistik pro spieler auf dem spieler, pro mannschaft und über alle mannschaften hinweg mit zeitraum/saison filter
 - [x] statistik uhrzeit nur bei Einzelpunktwertung sonst einfach kontinuierlicher Verlauf
 - [ ] neue Buchungen <- ?
-- [ ] 
 - [x] Kamera unter Linux für QR-Code-Scan nutzbar
 - [x] Schreibzugang mit Stift statt Schlüssel anzeigen
 
 ## Teams in der Cloud teilen
 
-Stufe 1 unterstützt manuelle Teamveröffentlichungen durch einen Trainer und getrennte, schreibgeschützte Abonnements für weitere Trainer. Zuerst unter **Einstellungen → Cloud** Serveradresse und Server-PIN speichern und die Verbindung prüfen. Es werden sowohl eine aktuelle App als auch ein Server mit den Team-Endpunkten benötigt.
+Stufe 1 unterstützt Teamveröffentlichungen durch einen Trainer und getrennte, schreibgeschützte Abonnements für weitere Trainer. Zuerst unter **Einstellungen → Cloud** Serveradresse und Server-PIN speichern und die Verbindung prüfen. Es werden sowohl eine aktuelle App als auch ein Server mit den Team-Endpunkten benötigt.
 
 Der Eintrag **Cloud** im Hauptfenster öffnet die Veröffentlichungen und Abonnements. Derselbe Bereich ist über das Wolkensymbol unter **Teams**, die Cloud-Einstellungen und das Teamdetail erreichbar. Auf jeder geteilten Teamkachel gibt es **Lesezugriff anzeigen** als Brillen-Icon; nur der veröffentlichende Trainer sieht zusätzlich **Schreibzugriff anzeigen** als Stift-Icon.
 
@@ -353,12 +352,14 @@ Der Eintrag **Cloud** im Hauptfenster öffnet die Veröffentlichungen und Abonne
    Sind unter Linux mehrere Kameras verfügbar, kann im Scanner über **Kamera wechseln** die gewünschte Kamera ausgewählt werden.
    Ein Tipp auf den angezeigten QR-Code öffnet ihn groß auf schwarzem Hintergrund. Erneut tippen oder Zurück wählen, um die Vollbildansicht zu schließen. Je nach Android-Version können Systemleisten sichtbar bleiben. Beim Scannen von einem Bildschirm Spiegelungen vermeiden und gegebenenfalls die Bildschirmhelligkeit erhöhen.
    Schlägt das Abonnieren fehl, bleiben Team-ID und Lese-PIN im Dialog stehen und können korrigiert oder erneut gesendet werden.
-3. **Aktualisieren:** Abonnenten laden den neuesten Stand ausdrücklich. Abonnierte Teams erscheinen direkt neben den eigenen Teams in der normalen Teamliste, mit Schloss und Kennzeichnung als Abonnement. Beim Öffnen bleibt die Ansicht schreibgeschützt. Die Liste übernimmt Änderungen und entfernte Abonnements automatisch aus dem lokalen Cache. Die Daten bleiben offline lesbar und werden trotz der gemeinsamen Liste nicht mit eigenen Teams oder Personen zusammengeführt.
+3. **Aktualisieren:** Bei laufender App werden Leseabonnements beim Start, beim Zurückkehren zur App und alle 15 Minuten auf neue Revisionen geprüft. Dazu wird der Teamstand vom Server abgerufen; lokal übernommen wird er erst nach Bestätigung. **Später** unterdrückt die automatische Frage für diese Revision bis zum nächsten App-Start oder einer neueren Revision. Über **Aktualisieren** kann weiterhin jederzeit manuell geladen werden. Fehler bei der Prüfung werden angezeigt. Abonnierte Teams erscheinen direkt neben den eigenen Teams in der normalen Teamliste, mit Schloss und Kennzeichnung als Abonnement. Beim Öffnen bleibt die Ansicht schreibgeschützt. Die Liste übernimmt Änderungen und entfernte Abonnements automatisch aus dem lokalen Cache. Die Daten bleiben offline lesbar und werden trotz der gemeinsamen Liste nicht mit eigenen Teams oder Personen zusammengeführt.
 4. **Schreibzugang sichern:** Das Fenster zeigt Team-ID und Schreibschlüssel (Master-PIN) einzeln kopierbar sowie einen eigenen QR-Code. Dieser enthält zusätzlich zum Lesezugang den Schreibschlüssel und erlaubt Änderungen und Löschung. Nur vertraulich sichern, niemals als Leseeinladung weitergeben. Der normale Verknüpfen-Dialog akzeptiert ihn absichtlich nicht; Schreibzugänge werden ausdrücklich über **Team-Zugang wiederherstellen** übernommen. Ohne gesicherten Zugang oder den ursprünglichen Keyring ist kein Wiedererlangen der Schreibrechte vorgesehen. Die Server-PIN allein ersetzt ihn nicht. Beim Wiederherstellen wird noch kein lokales Team überschrieben; vor erneutem Veröffentlichen muss ein passendes lokales Team ausgewählt werden.
 
 Lese- und Schreibzugänge liegen im sicheren Gerätespeicher und nicht in der normalen App-Datenbank oder im Komplettbackup. Eine abgebrochene Erstveröffentlichung kann mit denselben lokal gesicherten Zugängen wiederholt werden. Veraltete Veröffentlichungen werden mit einem Konflikthinweis abgewiesen; dann zuerst den Serverstand aktualisieren.
 
-Globale Einstellungen, Startseiten-, Arcade- und unabhängige Taktiktafeldaten werden nicht veröffentlicht. Gemeinsame Trainings mehrerer Teams und nicht eindeutig zugeordnete Spiele werden in dieser ersten Umsetzung vor dem Upload abgewiesen, statt fremde Daten mitzuteilen. Die Leseansicht zeigt die enthaltenen Daten und einfache Spielauswertungen, nicht alle interaktiven Analysewerkzeuge der lokalen Spielverwaltung. Mehrere schreibende Trainer, Spielerrückmeldungen, automatische Synchronisierung und persönliche Spielerakten gehören zu späteren Stufen.
+Der **Sync-Knopf** oben auf der Cloud-Seite veröffentlicht die aktuellen lokalen Daten aller bereits veröffentlichten eigenen Teams erneut und prüft alle Leseabonnements. Neue Lesestände werden nach Bestätigung importiert; der Knopf fragt auch bei zuvor aufgeschobenen Revisionen erneut. Noch nicht veröffentlichte Teams werden nicht automatisch freigegeben. Bei einzelnen Fehlern oder Revisionskonflikten werden die übrigen Teams und Abonnements weiter abgeglichen und die Fehler angezeigt. Wiederhergestellte Schreibzugänge ohne lokales Team müssen zunächst über **Veröffentlichen** zugeordnet werden.
+
+Globale Einstellungen, Startseiten-, Arcade- und unabhängige Taktiktafeldaten werden nicht veröffentlicht. Gemeinsame Trainings mehrerer Teams und nicht eindeutig zugeordnete Spiele werden in dieser ersten Umsetzung vor dem Upload abgewiesen, statt fremde Daten mitzuteilen. Die Leseansicht zeigt die enthaltenen Daten und einfache Spielauswertungen, nicht alle interaktiven Analysewerkzeuge der lokalen Spielverwaltung. Mehrere schreibende Trainer, Spielerrückmeldungen, vollautomatische Synchronisierung und persönliche Spielerakten gehören zu späteren Stufen.
 
 **Veröffentlichung beenden** löscht den Serverstand, nicht die ursprünglichen lokalen Daten. **Abonnement entfernen** löscht nur den lokalen Cloud-Cache und die Zugänge. Bereits heruntergeladene oder exportierte Kopien auf anderen Geräten lassen sich nicht zurückrufen.
 
@@ -423,7 +424,7 @@ Spiel-Exporte beginnen mit Datum und Uhrzeit des chronologisch ersten ausgewaehl
 
 ## Datenschutz
 
-Volley Ace speichert Teams, Spieler, Trainingsdaten, Taktiken, Spielstaende und Statistiken lokal auf dem Geraet. Es gibt derzeit keine Cloud-Synchronisierung und keine automatische Serveruebertragung. Details stehen in `PRIVACY.md`.
+Volley Ace speichert Teams, Spieler, Trainingsdaten, Taktiken, Spielstaende und Statistiken lokal auf dem Geraet. Cloud-Veroeffentlichungen erfolgen auf ausdrueckliche Aktion; Leseabonnements werden bei laufender App regelmaessig auf neue Staende geprueft. Details stehen in `PRIVACY.md`.
 
 ## Rechtliches
 

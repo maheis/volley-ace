@@ -35,7 +35,7 @@ Die Daten werden lokal auf deinem Gerät gespeichert. Volley Ace verwendet dafü
 
 Die App übermittelt Spiel-, Team- und Trainingsdaten nicht automatisch an einen Server. Auf ausdrückliche Aktion kann ein Trainer einen teambezogenen Stand auf dem selbst konfigurierten Server veröffentlichen. Er kann personenbezogene Daten wie Namen, Geburtsdaten, Profile, Trainingsteilnahme, Kommentare und Spielstatistiken enthalten. Der veröffentlichende Trainer muss die Berechtigung zur Weitergabe an die vorgesehenen Empfänger sicherstellen. Der Serverbetreiber kann die Inhalte lesen; eine Ende-zu-Ende-Verschlüsselung ist nicht implementiert.
 
-Andere Trainer mit Server- und Team-Lesezugang können diesen Stand manuell abonnieren und aktualisieren. Abonnierte Daten werden getrennt von lokal selbst verwalteten Daten gespeichert und bleiben offline lesbar. Teamzugänge werden im sicheren Speicher des Betriebssystems abgelegt und nicht in das normale Komplettbackup aufgenommen. Ein ausdrücklich angezeigter oder kopierter Zugang ist selbst ein Geheimnis. Auf dem Server werden Teamzugänge als Argon2id-Hashes und Teamstände im Datenverzeichnis gespeichert.
+Andere Trainer mit Server- und Team-Lesezugang können diesen Stand abonnieren und aktualisieren. Bei laufender App werden abonnierte Teamstände beim Start, beim Zurückkehren und alle 15 Minuten über den konfigurierten Server abgerufen, um Änderungen zu erkennen. Dabei werden Server-PIN und Team-Lesezugang übertragen; der Serverbetreiber kann die Verbindungs-IP sehen. Der abgerufene Stand wird erst nach Bestätigung lokal übernommen. Abonnierte Daten werden getrennt von lokal selbst verwalteten Daten gespeichert und bleiben offline lesbar. Teamzugänge werden im sicheren Speicher des Betriebssystems abgelegt und nicht in das normale Komplettbackup aufgenommen. Ein ausdrücklich angezeigter oder kopierter Zugang ist selbst ein Geheimnis. Auf dem Server werden Teamzugänge als Argon2id-Hashes und Teamstände im Datenverzeichnis gespeichert.
 
 Wenn du in den Einstellungen manuell einen Server-Verbindungstest startest, sendet die App die konfigurierte Server-PIN an die angegebene HTTPS-Adresse und fragt dort ausschließlich den Status-Endpunkt ab. Dabei werden keine Team-, Spiel- oder Trainingsdaten übertragen. Die Server-PIN und ein gegebenenfalls bestätigter Zertifikats-Fingerprint werden im sicheren Speicher des Betriebssystems abgelegt. Der Serverbetreiber kann die Verbindungs-IP sehen.
 
@@ -49,7 +49,7 @@ Die Verarbeitung erfolgt zur Erfüllung der App-Funktionen und aufgrund deiner f
 
 ## 6. Weitergabe an Dritte
 
-Volley Ace gibt gespeicherte Daten nicht automatisch an Dritte weiter. Es sind keine Analyse-, Werbe-, Tracking- oder Crash-Reporting-Dienste integriert.
+Volley Ace veröffentlicht gespeicherte Daten nicht automatisch an Dritte. Die automatische Prüfung eingerichteter Leseabonnements kontaktiert den konfigurierten Server. Es sind keine Analyse-, Werbe-, Tracking- oder Crash-Reporting-Dienste integriert.
 
 Wenn du Daten selbst exportierst, kopierst oder über eine andere App teilst, gelten zusätzlich die Datenschutzbestimmungen des jeweiligen Zielortes oder Dienstes.
 
@@ -69,7 +69,7 @@ Das Beenden einer Veröffentlichung entfernt den aktuellen Teamstand vom Server;
 
 ## 9. Datensicherheit
 
-Team-, Spiel- und Trainingsdaten werden lokal gespeichert und nicht automatisch übertragen. Schütze dein Gerät mit einer Bildschirmsperre und sichere wichtige Spiel- oder Trainingsdaten bei Bedarf lokal. Update-Downloads werden anhand des von GitHub gelieferten SHA-256-Digests geprüft; dies ersetzt keine unabhängige Signatur des Herausgebers.
+Eigene Team-, Spiel- und Trainingsdaten werden lokal gespeichert und nur auf ausdrückliche Aktion veröffentlicht. Abonnierte Teamstände werden bei der regelmäßigen Änderungsprüfung vom Server abgerufen. Schütze dein Gerät mit einer Bildschirmsperre und sichere wichtige Spiel- oder Trainingsdaten bei Bedarf lokal. Update-Downloads werden anhand des von GitHub gelieferten SHA-256-Digests geprüft; dies ersetzt keine unabhängige Signatur des Herausgebers.
 
 ## 10. Deine Rechte
 

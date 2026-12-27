@@ -24,6 +24,7 @@ import 'training/training_plans_page.dart';
 import 'theme/app_palette.dart';
 import 'updates/linux_update_gate.dart';
 import 'sharing/team_sharing_page.dart';
+import 'sharing/subscription_update_watcher.dart';
 
 class VolleyAceApp extends StatelessWidget {
   const VolleyAceApp({
@@ -82,23 +83,27 @@ class VolleyAceApp extends StatelessWidget {
           home: LinuxUpdateGate(
             enabled: checkForUpdates,
             preview: settings.preview,
-            child: Builder(
-              builder: (homeContext) => HomePage(
-                database: database,
-                initialVaceContent: initialVaceContent,
-                onOpenSettings: () => _openSettings(homeContext, settings),
-                onOpenArcade: () => _openArcade(homeContext),
-                onOpenScoreboard: () => _openScoreboard(homeContext),
-                onOpenMatchStats: () => _openMatchStats(homeContext),
-                onOpenTeams: () => _openTeams(homeContext),
-                onOpenCloud: () => _openCloud(homeContext),
-                onOpenPlayers: () => _openPlayers(homeContext),
-                onOpenTactics: () => _openTactics(homeContext),
-                onOpenTraining: () => _openTrainingMenu(homeContext),
-                onOpenTrainingSession: (session) =>
-                    _openTrainingSession(homeContext, session),
-                onOpenMatchSession: (match) =>
-                    _openMatchSession(homeContext, match.id),
+            child: SubscriptionUpdateWatcher(
+              database: database,
+              settings: settings,
+              child: Builder(
+                builder: (homeContext) => HomePage(
+                  database: database,
+                  initialVaceContent: initialVaceContent,
+                  onOpenSettings: () => _openSettings(homeContext, settings),
+                  onOpenArcade: () => _openArcade(homeContext),
+                  onOpenScoreboard: () => _openScoreboard(homeContext),
+                  onOpenMatchStats: () => _openMatchStats(homeContext),
+                  onOpenTeams: () => _openTeams(homeContext),
+                  onOpenCloud: () => _openCloud(homeContext),
+                  onOpenPlayers: () => _openPlayers(homeContext),
+                  onOpenTactics: () => _openTactics(homeContext),
+                  onOpenTraining: () => _openTrainingMenu(homeContext),
+                  onOpenTrainingSession: (session) =>
+                      _openTrainingSession(homeContext, session),
+                  onOpenMatchSession: (match) =>
+                      _openMatchSession(homeContext, match.id),
+                ),
               ),
             ),
           ),

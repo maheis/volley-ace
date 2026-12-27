@@ -14,6 +14,8 @@ import '../settings/settings_repository.dart';
 import '../settings/server_connection_client.dart';
 import '../teams/teams_page.dart';
 import 'shared_team_page.dart';
+import 'cloud_readonly.dart';
+import 'subscription_update_watcher.dart';
 import 'team_sharing_repository.dart';
 import 'team_qr_input.dart';
 
@@ -182,6 +184,60 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(
                 '${result.name}: Revision ${result.revision} veröffentlicht')));
+      }
+    });
+  }
+
+  Future<void> _syncTeams() async {
+    await _perform(() async {
+      final entries = (await _repository!.load())
+          .where((entry) => entry.owner && entry.revision > 0)
+          .toList();
+      final failures = <String>[];
+      var successes = 0;
+      for (final entry in entries) {
+        try {
+          final teams = await TeamsRepository(widget.database).load();
+          final team =
+              teams.where((team) => team.id == entry.localTeamId).firstOrNull;
+          if (team == null) {
+            failures.add(
+                '${entry.name}: Lokales Team nicht zugeordnet oder nicht gefunden.');
+            continue;
+          }
+          if (await CloudReadonlyGuard.isReadOnly(
+              widget.database, 'teams', team.id)) {
+            failures.add(
+                '${entry.name}: Das zugeordnete Team ist ein Leseabonnement.');
+            continue;
+          }
+          await _repository!.publish(team, existing: entry);
+          successes++;
+        } catch (error) {
+          failures.add('${entry.name}: ${_actionError(error)}');
+        }
+      }
+      if (!mounted) return;
+      final subscriptions = await SubscriptionUpdateCoordinator.forDatabase(
+              widget.database)
+          .check(
+        repository: _repository!,
+        isActive: () => mounted,
+        includePostponed: true,
+        confirm: (current, remote) =>
+            confirmSubscriptionUpdate(context, current, remote),
+      );
+      if (!mounted) return;
+      failures.addAll(subscriptions.failures);
+      final summary = 'Synchronisiert: $successes/${entries.length}. '
+          'Abos: ${subscriptions.checked} geprüft, '
+          '${subscriptions.imported} importiert.';
+      if (failures.isNotEmpty) {
+        setState(() => _error = '$summary\n${failures.join('\n')}');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(summary),
+        ));
       }
     });
   }
@@ -379,6 +435,13 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Teams teilen'), actions: [
+          if (_entries.any((entry) => !entry.owner || entry.revision > 0))
+            IconButton(
+              key: const ValueKey('sync-published-teams'),
+              tooltip: 'Teams und Abonnements synchronisieren',
+              onPressed: _busy || _loading ? null : _syncTeams,
+              icon: const Icon(Icons.sync),
+            ),
           IconButton(
               key: const ValueKey('subscribe-team'),
               tooltip: 'Team abonnieren',

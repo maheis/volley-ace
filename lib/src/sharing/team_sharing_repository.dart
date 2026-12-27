@@ -388,20 +388,27 @@ class TeamSharingRepository {
           'Dieses Team wird auf diesem Gerät bereits veröffentlicht.');
     }
     await _keys.write(entry.keyName('read'), readPIN);
-    await _save(entry);
     await CloudProjectionRepository(database).apply(entry);
     return entry;
   }
 
-  Future<CloudTeam> refresh(CloudTeam entry) async {
+  Future<CloudTeam> fetch(CloudTeam entry) async {
     final response = await _request('GET', '/api/v1/teams/${entry.id}',
         origin: entry.origin,
         headers: {
           'X-Team-Key': await _key(entry, entry.owner ? 'write' : 'read')
         });
-    final result = _response(response, previous: entry);
-    await _save(result);
-    await CloudProjectionRepository(database).apply(result);
+    return _response(response, previous: entry);
+  }
+
+  Future<CloudTeam> refresh(CloudTeam entry) async {
+    final result = await fetch(entry);
+    if (entry.owner) {
+      await _save(result);
+    } else {
+      await CloudProjectionRepository(database)
+          .apply(result, expectedRevision: entry.revision);
+    }
     return result;
   }
 
@@ -417,7 +424,7 @@ class TeamSharingRepository {
             'If-Match': '${entry.revision}'
           });
     }
-    await _store.record(entry.recordKey).delete(database);
+    if (entry.owner) await _store.record(entry.recordKey).delete(database);
     await _keys.delete(entry.keyName('read'));
     await _keys.delete(entry.keyName('write'));
   }

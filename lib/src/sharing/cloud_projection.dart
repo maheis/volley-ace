@@ -20,6 +20,8 @@ class CloudProjectionRepository {
   final Database database;
   static final StoreRef<String, Map<String, dynamic>> _store =
       StoreRef<String, Map<String, dynamic>>('cloud_projections');
+  static final StoreRef<String, Map<String, dynamic>> _cloudTeamsStore =
+      StoreRef<String, Map<String, dynamic>>('cloud_teams');
 
   static Stream<void> watch(Database database) =>
       _store.query().onSnapshots(database).map((_) {});
@@ -53,9 +55,19 @@ class CloudProjectionRepository {
     return result;
   }
 
-  Future<void> apply(CloudTeam team) async {
+  Future<void> apply(CloudTeam team, {int? expectedRevision}) async {
     if (team.owner) return;
     await database.transaction((transaction) async {
+      if (expectedRevision != null) {
+        final current =
+            await _cloudTeamsStore.record(team.recordKey).get(transaction);
+        if (current == null ||
+            current['owner'] == true ||
+            current['revision'] != expectedRevision) {
+          throw const CloudProjectionException(
+              'Das Abonnement wurde inzwischen geändert oder entfernt. Bitte erneut prüfen.');
+        }
+      }
       final payload = team.payload;
 
       final peopleData = await _peopleStore.record('all').get(transaction);
@@ -471,24 +483,14 @@ class CloudProjectionRepository {
         ));
       }
 
-      for (final plan in plans) {
-        if (planMap.values.contains(plan.id)) {
-          plans.removeWhere((item) => item.id == plan.id);
-        }
-      }
+      plans.removeWhere((plan) => planMap.values.contains(plan.id));
       plans.addAll(projectedPlans);
-      for (final exercise in exercises) {
-        if (exerciseMap.values.contains(exercise.id)) {
-          exercises.removeWhere((item) => item.id == exercise.id);
-        }
-      }
+      exercises
+          .removeWhere((exercise) => exerciseMap.values.contains(exercise.id));
       exercises.addAll(projectedExercises);
 
-      for (final session in trainingSessions) {
-        if (trainingMap.values.contains(session.id)) {
-          trainingSessions.removeWhere((item) => item.id == session.id);
-        }
-      }
+      trainingSessions
+          .removeWhere((session) => trainingMap.values.contains(session.id));
       trainingSessions.addAll(projectedTraining);
 
       final projectedTeamIds = [localTeamId];
@@ -544,13 +546,19 @@ class CloudProjectionRepository {
         'sourceTeamId': sourceTeam.id,
         'revision': team.revision,
       });
+      await _cloudTeamsStore
+          .record(team.recordKey)
+          .put(transaction, team.toJson());
     });
   }
 
   Future<void> remove(CloudTeam team) async {
     await database.transaction((transaction) async {
       final projection = await _store.record(team.recordKey).get(transaction);
-      if (projection == null) return;
+      if (projection == null) {
+        await _cloudTeamsStore.record(team.recordKey).delete(transaction);
+        return;
+      }
 
       final teamIds = (projection['teams'] is List)
           ? (projection['teams'] as List)
@@ -682,6 +690,7 @@ class CloudProjectionRepository {
       });
 
       await _store.record(team.recordKey).delete(transaction);
+      await _cloudTeamsStore.record(team.recordKey).delete(transaction);
     });
   }
 }

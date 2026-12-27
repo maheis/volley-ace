@@ -15,6 +15,8 @@ import 'package:volleyace/src/settings/app_settings.dart';
 import 'package:volleyace/src/settings/server_connection_client.dart';
 import 'package:volleyace/src/sharing/team_sharing_repository.dart';
 import 'package:volleyace/src/sharing/team_sharing_page.dart';
+import 'package:volleyace/src/sharing/subscription_update_watcher.dart';
+import 'package:volleyace/src/sharing/cloud_projection.dart';
 import 'package:volleyace/src/sharing/shared_team_page.dart';
 import 'package:volleyace/src/teams/teams_page.dart';
 import 'package:volleyace/src/teams/players_page.dart';
@@ -145,6 +147,36 @@ class MemoryTeamServer extends ServerConnectionClient {
   }
 }
 
+class BatchSyncRepository extends TeamSharingRepository {
+  BatchSyncRepository(super.database, {required super.settings, required this.entries});
+
+  final List<CloudTeam> entries;
+  final List<int> attempts = [];
+  final Map<String, CloudTeam> updates = {};
+
+  @override
+  Future<List<CloudTeam>> load() async => entries;
+
+  @override
+  Future<CloudTeam> publish(Team localTeam, {CloudTeam? existing}) async {
+    attempts.add(localTeam.id);
+    if (localTeam.id == 1) {
+      throw const ServerRequestException('Konflikt', statusCode: 409);
+    }
+    return existing!;
+  }
+
+  @override
+  Future<CloudTeam> fetch(CloudTeam entry) async => updates[entry.recordKey]!;
+
+  @override
+  Future<CloudTeam> refresh(CloudTeam entry) async {
+    final update = updates[entry.recordKey]!;
+    entries[entries.indexOf(entry)] = update;
+    return update;
+  }
+}
+
 void main() {
   test('read-only guard blocks all projected normal data kinds', () async {
     final database = await databaseFactoryMemory.openDatabase('readonly-guard');
@@ -199,6 +231,232 @@ void main() {
     await TeamsRepository(database).save([team]);
   });
   tearDown(() => database.close());
+
+  testWidgets('subscription update requires consent and checks again for newer revisions',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase = await databaseFactoryMemory.openDatabase('update-reader');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      final subscribed = await reader.subscribe(published.id, server.readPIN!);
+      await repository.publish(team.copyWith(name: 'Neu 2'));
+      return (readerDatabase, reader, subscribed);
+    });
+    final (readerDatabase, reader, subscribed) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+      home: SubscriptionUpdateWatcher(
+        database: readerDatabase,
+        settings: settings,
+        repository: reader,
+        child: const Scaffold(body: Text('Start')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Neuer Teamstand verfügbar'), findsOneWidget);
+    expect((await tester.runAsync(reader.load))!.single.revision, 1);
+    expect((await tester.runAsync(() => TeamsRepository(readerDatabase).load()))!
+        .single.name, 'Lokales Team');
+    await tester.tap(find.text('Später'));
+    await tester.pumpAndSettle();
+    server.methods.clear();
+    await tester.pump(const Duration(minutes: 14, seconds: 59));
+    await tester.pumpAndSettle();
+    expect(server.methods.where((method) => method == 'GET'), isEmpty);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(server.methods.where((method) => method == 'GET'), hasLength(1));
+    expect(find.text('Neuer Teamstand verfügbar'), findsNothing);
+    await tester.runAsync(() => repository.publish(team.copyWith(name: 'Neu 3')));
+    await tester.pump(const Duration(minutes: 15));
+    await tester.pumpAndSettle();
+    expect(find.text('Neuer Teamstand verfügbar'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-subscription-update')));
+    await tester.pumpAndSettle();
+    expect((await tester.runAsync(reader.load))!.single.revision, 3);
+    expect((await tester.runAsync(() => TeamsRepository(readerDatabase).load()))!
+        .single.name, 'Neu 3');
+    await tester.runAsync(() async {
+      await expectLater(reader.refresh(subscribed),
+          throwsA(isA<CloudProjectionException>()));
+      expect((await reader.load()).single.revision, 3);
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('sync button processes publications and subscriptions despite conflicts',
+      (tester) async {
+    final entry = (await tester.runAsync(() => repository.publish(team)))!;
+    const secondTeam = Team(id: 2, name: 'Zweites Team', players: [], coaches: []);
+    await tester.runAsync(() => TeamsRepository(database).save([team, secondTeam]));
+    final second = CloudTeam(
+      id: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      origin: entry.origin,
+      revision: 1,
+      payload: entry.payload,
+      owner: true,
+      localTeamId: 2,
+    );
+    final subscription = CloudTeam(
+      id: 'cccccccccccccccccccccccccccccccc',
+      origin: entry.origin,
+      revision: 1,
+      payload: entry.payload,
+      owner: false,
+    );
+    final batch = BatchSyncRepository(database, settings: settings,
+        entries: [entry, second, subscription]);
+    batch.updates[subscription.recordKey] = CloudTeam(
+      id: subscription.id,
+      origin: subscription.origin,
+      revision: 2,
+      payload: subscription.payload,
+      owner: false,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: TeamSharingPage(database: database, repository: batch),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sync-published-teams')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Neuer Teamstand verfügbar'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-subscription-update')));
+    await tester.pumpAndSettle();
+    expect(batch.attempts, [1, 2]);
+    expect(find.textContaining('Synchronisiert: 1/2.'), findsOneWidget);
+    expect(find.textContaining('1 geprüft, 1 importiert'), findsOneWidget);
+    expect(batch.entries.last.revision, 2);
+    expect(find.textContaining('Konflikt'), findsOneWidget);
+  });
+
+  testWidgets('sync button updates read-only subscriptions only after consent',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase = await databaseFactoryMemory.openDatabase('sync-reader');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      await reader.subscribe(published.id, server.readPIN!);
+      await repository.publish(team.copyWith(name: 'Neu'));
+      return (readerDatabase, reader);
+    });
+    final (readerDatabase, reader) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+      home: TeamSharingPage(database: readerDatabase, repository: reader),
+    ));
+    await tester.pumpAndSettle();
+    final sync = find.byKey(const ValueKey('sync-published-teams'));
+    expect(sync, findsOneWidget);
+    await tester.tap(sync);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Neuer Teamstand verfügbar'), findsOneWidget);
+    expect((await tester.runAsync(reader.load))!.single.revision, 1);
+    await tester.tap(find.text('Später'));
+    await tester.pumpAndSettle();
+    expect((await tester.runAsync(reader.load))!.single.revision, 1);
+    await tester.tap(sync);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Neuer Teamstand verfügbar'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-subscription-update')));
+    await tester.pumpAndSettle();
+    expect((await tester.runAsync(reader.load))!.single.revision, 2);
+    expect((await tester.runAsync(() => TeamsRepository(readerDatabase).load()))!
+        .single.name, 'Neu');
+    await tester.tap(sync);
+    await tester.pumpAndSettle();
+    expect(find.text('Neuer Teamstand verfügbar'), findsNothing);
+    expect((await tester.runAsync(reader.load))!.single.revision, 2);
+  });
+
+  test('simultaneous subscription checks do not prompt twice', () async {
+    final published = await repository.publish(team);
+    final entry = CloudTeam(
+      id: published.id,
+      origin: published.origin,
+      revision: 1,
+      payload: published.payload,
+      owner: false,
+    );
+    final batch = BatchSyncRepository(database, settings: settings, entries: [entry]);
+    batch.updates[entry.recordKey] = CloudTeam(
+      id: entry.id, origin: entry.origin, revision: 2,
+      payload: entry.payload, owner: false,
+    );
+    final coordinator = SubscriptionUpdateCoordinator.forDatabase(database);
+    final shown = Completer<void>();
+    final release = Completer<void>();
+    var prompts = 0;
+    Future<bool?> confirm(CloudTeam current, CloudTeam remote) async {
+      prompts++;
+      shown.complete();
+      await release.future;
+      return true;
+    }
+    final first = coordinator.check(
+        repository: batch, isActive: () => true, confirm: confirm);
+    await shown.future;
+    final second = coordinator.check(
+        repository: batch, isActive: () => true, confirm: confirm,
+        includePostponed: true);
+    release.complete();
+    final results = await Future.wait([first, second]);
+    expect(prompts, 1);
+    expect(results.map((result) => result.imported), [1, 0]);
+  });
+
+  testWidgets('subscription check reports connection errors without changing cache',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase = await databaseFactoryMemory.openDatabase('offline-reader');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      await reader.subscribe(published.id, server.readPIN!);
+      server.stored = null;
+      return (readerDatabase, reader);
+    });
+    final (readerDatabase, reader) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+      home: SubscriptionUpdateWatcher(
+        database: readerDatabase,
+        settings: settings,
+        repository: reader,
+        child: const Scaffold(body: Text('Start')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cloud-Prüfung fehlgeschlagen'), findsOneWidget);
+    expect(find.text('Neuer Teamstand verfügbar'), findsNothing);
+    expect((await tester.runAsync(reader.load))!.single.revision, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('in-flight refresh cannot restore a removed subscription', () async {
+    final published = await repository.publish(team);
+    final readerDatabase = await databaseFactoryMemory.openDatabase('removed-reader');
+    addTearDown(readerDatabase.close);
+    final reader = TeamSharingRepository(readerDatabase,
+        settings: settings, keyStore: MemoryTeamKeys(), client: server);
+    final subscribed = await reader.subscribe(published.id, server.readPIN!);
+    await repository.publish(team.copyWith(name: 'Neu'));
+    server.teamGetGate = Completer<void>();
+    server.methods.clear();
+    final refresh = reader.refresh(subscribed);
+    while (!server.methods.contains('GET')) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await reader.remove(subscribed);
+    server.teamGetGate!.complete();
+    await expectLater(refresh, throwsA(isA<CloudProjectionException>()));
+    expect(await reader.load(), isEmpty);
+    expect(await TeamsRepository(readerDatabase).load(), isEmpty);
+  });
 
   test(
     'publish persists cloud metadata but keeps credentials out of the database',
@@ -713,6 +971,7 @@ void main() {
         await observed;
         return refreshed;
       }))!;
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(find.text('Aktualisiertes Abonnement'), findsOneWidget);
       expect(find.text('Mein lokales Team'), findsOneWidget);
@@ -723,6 +982,7 @@ void main() {
         await reader.remove(updated);
         await observed;
       });
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(find.text('Aktualisiertes Abonnement'), findsNothing);
       expect(find.text('Mein lokales Team'), findsOneWidget);
@@ -1478,6 +1738,14 @@ void main() {
       expect((plansData!['plans'] as List), hasLength(1));
       expect((exercisesData!['exercises'] as List), hasLength(1));
 
+      server.stored = {...server.stored!, 'revision': 2};
+      final refreshed = await reader.refresh(subscribed);
+      expect((await TrainingRepository(readerDatabase).load()), hasLength(1));
+      expect(((await StoreRef<String, Map<String, dynamic>>('training_plans')
+          .record('plans').get(readerDatabase))!['plans'] as List), hasLength(1));
+      expect(((await StoreRef<String, Map<String, dynamic>>('training_exercises')
+          .record('exercises').get(readerDatabase))!['exercises'] as List), hasLength(1));
+
       await expectLater(
         TeamsRepository(readerDatabase).save(teams),
         throwsA(isA<CloudReadonlyException>()),
@@ -1511,7 +1779,7 @@ void main() {
         ),
         throwsA(isA<CloudReadonlyException>()),
       );
-      await reader.remove(subscribed);
+      await reader.remove(refreshed);
       expect(
         (await TeamsRepository(readerDatabase).load()).map((team) => team.name),
         isNot(contains('Abonniertes Team')),
