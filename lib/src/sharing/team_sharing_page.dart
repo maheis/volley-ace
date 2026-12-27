@@ -30,6 +30,12 @@ String _groupReadPin(String pin) =>
 String _normalizeTeamInput(String value) =>
     value.replaceAll(RegExp(r'[\s-]'), '').toLowerCase();
 
+String _actionError(Object error) => switch (error) {
+      ServerRequestException() => error.message,
+      FormatException() => error.message,
+      _ => 'Aktion fehlgeschlagen. Verbindung und sicheren Gerätespeicher prüfen.',
+    };
+
 class TeamSharingPage extends StatefulWidget {
   const TeamSharingPage(
       {super.key,
@@ -94,12 +100,7 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
       await action();
     } catch (error) {
       if (mounted) {
-        setState(() => _error = switch (error) {
-              ServerRequestException() => error.message,
-              FormatException() => error.message,
-              _ =>
-                'Aktion fehlgeschlagen. Verbindung und sicheren Gerätespeicher prüfen.',
-            });
+        setState(() => _error = _actionError(error));
       }
     } finally {
       await _load();
@@ -186,17 +187,27 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
   }
 
   Future<void> _subscribe() async {
-    final access = await showDialog<({String id, String pin})>(
+    final repository = _repository!;
+    await showDialog<void>(
         context: context,
         builder: (_) => _TeamLinkDialog(
-              serverUrl: _repository!.settings.serverUrl,
+              serverUrl: repository.settings.serverUrl,
               qrReader: widget.qrReader ?? TeamQrInput.read,
+              onSubscribe: (id, pin) async {
+                if (mounted) {
+                  setState(() {
+                    _busy = true;
+                    _error = null;
+                  });
+                }
+                try {
+                  await repository.subscribe(id, pin);
+                } finally {
+                  if (mounted) await _load();
+                  if (mounted) setState(() => _busy = false);
+                }
+              },
             ));
-    if (access != null && mounted) {
-      await _perform(() async {
-        await _repository!.subscribe(access.id, access.pin);
-      });
-    }
   }
 
   Future<void> _restore() async {
@@ -581,9 +592,13 @@ class _FullScreenTeamQrState extends State<_FullScreenTeamQr> {
 }
 
 class _TeamLinkDialog extends StatefulWidget {
-  const _TeamLinkDialog({required this.serverUrl, required this.qrReader});
+  const _TeamLinkDialog(
+      {required this.serverUrl,
+      required this.qrReader,
+      required this.onSubscribe});
   final String serverUrl;
   final TeamQrReader qrReader;
+  final Future<void> Function(String id, String pin) onSubscribe;
 
   @override
   State<_TeamLinkDialog> createState() => _TeamLinkDialogState();
@@ -593,6 +608,7 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
   final _id = TextEditingController();
   final _pin = TextEditingController();
   bool _reading = false;
+  bool _submitting = false;
   String? _error;
 
   @override
@@ -624,7 +640,7 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
     }
   }
 
-  void _confirm() {
+  Future<void> _confirm() async {
     final id = _normalizeTeamInput(_id.text);
     final pin = _normalizeTeamInput(_pin.text);
     if (!RegExp(r'^(?:[a-f0-9]{16}|[a-f0-9]{32})$').hasMatch(id) ||
@@ -632,11 +648,33 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
       setState(() => _error = 'Team-ID und achtstellige Lese-PIN prüfen.');
       return;
     }
-    Navigator.of(context).pop((id: id, pin: pin));
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubscribe(id, pin);
+      if (mounted) {
+        final route = ModalRoute.of(context);
+        if (route != null && route.isActive) {
+          if (route.isCurrent) {
+            Navigator.of(context).pop();
+          } else {
+            Navigator.of(context).removeRoute(route);
+          }
+        }
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _actionError(error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => PopScope(
+      canPop: !_submitting,
+      child: AlertDialog(
         title: const Text('Team abonnieren'),
         content: SizedBox(
             width: 400,
@@ -648,7 +686,7 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   OutlinedButton.icon(
                     key: const ValueKey('read-team-qr'),
-                    onPressed: _reading
+                    onPressed: _reading || _submitting
                         ? null
                         : () => _readQr(!TeamQrInput.supportsCamera),
                     icon: Icon(TeamQrInput.supportsCamera
@@ -661,11 +699,12 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
                   if (TeamQrInput.supportsCamera)
                     IconButton(
                       tooltip: 'QR-Bild einlesen',
-                      onPressed: _reading ? null : () => _readQr(true),
+                      onPressed:
+                          _reading || _submitting ? null : () => _readQr(true),
                       icon: const Icon(Icons.image_outlined),
                     ),
                 ]),
-                if (_reading) const LinearProgressIndicator(),
+                if (_reading || _submitting) const LinearProgressIndicator(),
                 if (_error != null)
                   Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -676,14 +715,14 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
                 TextField(
                     key: const ValueKey('cloud-team-id'),
                     controller: _id,
-                    enabled: !_reading,
+                    enabled: !_reading && !_submitting,
                     autocorrect: false,
                     decoration: const InputDecoration(labelText: 'Team-ID')),
                 const SizedBox(height: 12),
                 TextField(
                     key: const ValueKey('cloud-team-pin'),
                     controller: _pin,
-                    enabled: !_reading,
+                    enabled: !_reading && !_submitting,
                     obscureText: true,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
@@ -692,11 +731,11 @@ class _TeamLinkDialogState extends State<_TeamLinkDialog> {
             ))),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: _submitting ? null : () => Navigator.pop(context),
               child: const Text('Abbrechen')),
           FilledButton(
-              onPressed: _reading ? null : _confirm,
+              onPressed: _reading || _submitting ? null : _confirm,
               child: const Text('Abonnieren')),
         ],
-      );
+      ));
 }

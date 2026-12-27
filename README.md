@@ -325,7 +325,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [ ] was ist wenn ich die freigabe aufhebe? was passiert bei den anderen clients?
   - [ ] schreibend...
   - [ ] zeige spielerid und globalid als eines an, hänge global einfach an lokal an mit - getrennt
-  - [ ] teamid und passwort stehen lassen wenn ein fehler bei der eingabe war und keine daten gefunden werden können
+  - [x] Team-ID und Lese-PIN bei einem fehlgeschlagenen Abonnement beibehalten
 - [ ] mikrofon auswahl bei punktewertung spracheingabe (wenn z.B. bluetoothbox angeschlossen!)
 - [ ] 
 - [ ] zuspieler markieren bei zuspiel themen
@@ -347,6 +347,7 @@ Der Eintrag **Cloud** im Hauptfenster öffnet die Veröffentlichungen und Abonne
 2. **Lesezugriff anzeigen:** Das Fenster zeigt Team-ID und achtstellige Lese-PIN einzeln kopierbar sowie einen QR-Code mit Team-ID, Lese-PIN, Serveradresse und Formatversion. Der QR-Code enthält weder Schreibschlüssel noch Server-PIN. Den Zugang vertraulich an die anderen Trainer weitergeben. Diese richten dieselbe Serververbindung ein und wählen **Team abonnieren**. Im Verknüpfen-Dialog ist die manuelle Eingabe oder optional das Einlesen des QR-Codes möglich: unter Android, macOS und Linux per Kamera oder Bilddatei, unter Windows per Bilddatei. Ein Scan füllt nur die Felder; erst **Abonnieren** lädt den Teamstand. Codes für andere Server oder mit Schreibschlüssel werden abgewiesen. Alternativ lässt sich ein gesicherter Zugang über **Team-Zugang wiederherstellen** einlesen.
    Sind unter Linux mehrere Kameras verfügbar, kann im Scanner über **Kamera wechseln** die gewünschte Kamera ausgewählt werden.
    Ein Tipp auf den angezeigten QR-Code öffnet ihn groß auf schwarzem Hintergrund. Erneut tippen oder Zurück wählen, um die Vollbildansicht zu schließen. Je nach Android-Version können Systemleisten sichtbar bleiben. Beim Scannen von einem Bildschirm Spiegelungen vermeiden und gegebenenfalls die Bildschirmhelligkeit erhöhen.
+   Schlägt das Abonnieren fehl, bleiben Team-ID und Lese-PIN im Dialog stehen und können korrigiert oder erneut gesendet werden.
 3. **Aktualisieren:** Abonnenten laden den neuesten Stand ausdrücklich. Abonnierte Teams erscheinen direkt neben den eigenen Teams in der normalen Teamliste, mit Schloss und Kennzeichnung als Abonnement. Beim Öffnen bleibt die Ansicht schreibgeschützt. Die Liste übernimmt Änderungen und entfernte Abonnements automatisch aus dem lokalen Cache. Die Daten bleiben offline lesbar und werden trotz der gemeinsamen Liste nicht mit eigenen Teams oder Personen zusammengeführt.
 4. **Schreibzugang sichern:** Das Fenster zeigt Team-ID und Schreibschlüssel (Master-PIN) einzeln kopierbar sowie einen eigenen QR-Code. Dieser enthält zusätzlich zum Lesezugang den Schreibschlüssel und erlaubt Änderungen und Löschung. Nur vertraulich sichern, niemals als Leseeinladung weitergeben. Der normale Verknüpfen-Dialog akzeptiert ihn absichtlich nicht; Schreibzugänge werden ausdrücklich über **Team-Zugang wiederherstellen** übernommen. Ohne gesicherten Zugang oder den ursprünglichen Keyring ist kein Wiedererlangen der Schreibrechte vorgesehen. Die Server-PIN allein ersetzt ihn nicht. Beim Wiederherstellen wird noch kein lokales Team überschrieben; vor erneutem Veröffentlichen muss ein passendes lokales Team ausgewählt werden.
 

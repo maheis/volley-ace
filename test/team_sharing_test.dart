@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -68,6 +69,7 @@ class MemoryTeamServer extends ServerConnectionClient {
   String? writeKey;
   bool loseCreateResponse = false;
   bool losePersonResponse = false;
+  Completer<void>? teamGetGate;
   final methods = <String>[];
   final people = <String, String>{};
   static const serverID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -115,6 +117,9 @@ class MemoryTeamServer extends ServerConnectionClient {
         throw const ServerRequestException('Verbindung unterbrochen');
       }
       return stored;
+    }
+    if (method == 'GET' && teamGetGate != null) {
+      await teamGetGate!.future;
     }
     if (stored == null) {
       throw const ServerRequestException('Fehlt', statusCode: 404);
@@ -906,6 +911,156 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'subscription errors retain input and permit a successful retry',
+    (tester) async {
+      final prepared = await tester.runAsync(() async {
+        final published = await repository.publish(team);
+        server.readPIN = '00123456';
+        final readerDatabase = await databaseFactoryMemory.openDatabase(
+          'retry-access-reader',
+        );
+        final reader = TeamSharingRepository(
+          readerDatabase,
+          settings: settings,
+          keyStore: MemoryTeamKeys(),
+          client: server,
+        );
+        return (published, readerDatabase, reader);
+      });
+      final (published, readerDatabase, reader) = prepared!;
+      addTearDown(readerDatabase.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TeamSharingPage(database: readerDatabase, repository: reader),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('subscribe-team')));
+      await tester.pumpAndSettle();
+
+      final idField = find.byKey(const ValueKey('cloud-team-id'));
+      final pinField = find.byKey(const ValueKey('cloud-team-pin'));
+      final groupedId = teamIdAlias(published.id)
+          .toUpperCase()
+          .replaceAllMapped(RegExp(r'.{1,4}'), (match) => '${match[0]}-');
+      final enteredId = groupedId.substring(0, groupedId.length - 1);
+      const wrongPin = '001 234 57';
+      await tester.enterText(idField, enteredId);
+      await tester.enterText(pinField, wrongPin);
+      final stored = server.stored;
+      server.stored = null;
+      server.teamGetGate = Completer<void>();
+      await tester.tap(find.text('Abonnieren'));
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Abonnieren'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(tester.widget<TextField>(idField).enabled, isFalse);
+      expect(tester.widget<TextField>(pinField).enabled, isFalse);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Abbrechen'))
+            .onPressed,
+        isNull,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(idField, findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(idField, findsOneWidget);
+      expect(server.methods, ['POST', 'GET']);
+
+      server.teamGetGate!.complete();
+      server.teamGetGate = null;
+      await tester.pumpAndSettle();
+      expect(find.text('Fehlt'), findsOneWidget);
+      expect(tester.widget<TextField>(idField).controller!.text, enteredId);
+      expect(tester.widget<TextField>(pinField).controller!.text, wrongPin);
+
+      server.stored = stored;
+      await tester.tap(find.text('Abonnieren'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verboten'), findsOneWidget);
+      expect(tester.widget<TextField>(idField).controller!.text, enteredId);
+      expect(tester.widget<TextField>(pinField).controller!.text, wrongPin);
+
+      await tester.enterText(pinField, '001 234 56');
+      await tester.tap(find.text('Abonnieren'));
+      await tester.pumpAndSettle();
+      expect(idField, findsNothing);
+      expect(find.text('Lokales Team'), findsOneWidget);
+      expect((await tester.runAsync(reader.load))!.single.id, published.id);
+      expect(server.methods, ['POST', 'GET', 'GET', 'GET']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('subscription completion does not close a newer route', (
+    tester,
+  ) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase = await databaseFactoryMemory.openDatabase(
+        'subscription-route-reader',
+      );
+      final reader = TeamSharingRepository(
+        readerDatabase,
+        settings: settings,
+        keyStore: MemoryTeamKeys(),
+        client: server,
+      );
+      return (published, readerDatabase, reader);
+    });
+    final (published, readerDatabase, reader) = prepared!;
+    addTearDown(readerDatabase.close);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        home: TeamSharingPage(database: readerDatabase, repository: reader),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('subscribe-team')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-team-id')),
+      teamIdAlias(published.id),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('cloud-team-pin')),
+      server.readPIN!,
+    );
+    server.teamGetGate = Completer<void>();
+    await tester.tap(find.text('Abonnieren'));
+    await tester.pump();
+
+    navigatorKey.currentState!.push<void>(
+      MaterialPageRoute(
+        builder: (_) => const Scaffold(body: Text('Andere Ansicht')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    server.teamGetGate!.complete();
+    server.teamGetGate = null;
+    await tester.pumpAndSettle();
+    expect(find.text('Andere Ansicht'), findsOneWidget);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cloud-team-id')), findsNothing);
+    expect(find.text('Lokales Team'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('published team cards expose read and write access directly', (
     tester,
