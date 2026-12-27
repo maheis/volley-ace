@@ -28,7 +28,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [ ] Einladung in ein Team
   - [ ] Mitglieder
   - [ ] Trainer
-- Sprachsteuerung für die Punktetafel auf Android: manuell ein- und ausschalten; benötigt Android 12 oder neuer und einen verfügbaren lokalen Spracherkenner. Die Erkennung wird nach Pausen neu gestartet; lückenloses Zuhören ist systembedingt nicht garantiert. Der Bestätigungston hängt von den Toneinstellungen des Geräts ab.
+- Sprachsteuerung für die Punktetafel auf Android: manuell ein- und ausschalten; benötigt Android 12 oder neuer und einen verfügbaren lokalen Spracherkenner. Als Audioeingang kann das Tablet-Mikrofon oder ein automatisch verwendetes Bluetooth-Headset gewählt werden; für Bluetooth ist die Android-Berechtigung erforderlich. Eine Änderung nach der ersten Initialisierung wird nach einem Neustart der App übernommen. Die Erkennung wird nach Pausen neu gestartet; lückenloses Zuhören ist systembedingt nicht garantiert. Der Bestätigungston hängt von den Toneinstellungen des Geräts ab.
   - [x] Befehle „Punkt Rot“ und „Punkt Blau“ ohne freie Punkteingabe
   - [x] Mindestkonfidenz, sofern Android sie liefert; unklare Befehle werden angezeigt und nicht gebucht
   - [x] System-Bestätigungston und Haptik bei gebuchtem Punkt
@@ -199,6 +199,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
               - Ball ins **hintere** Aus
               - Ball ins **Netz**
               - Ball **nicht rüber**
+              - Absprache
               - Hinterfeldangriff
               - Sonstiges
                 - Text-Eingabe (Mit Auswahl letzter 10 Eingaben)

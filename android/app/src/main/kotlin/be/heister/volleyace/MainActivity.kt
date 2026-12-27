@@ -1,10 +1,12 @@
 package be.heister.volleyace
 
+import android.Manifest
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
+import android.content.pm.PackageManager
 import android.provider.OpenableColumns
 import android.speech.SpeechRecognizer
 import io.flutter.embedding.engine.FlutterEngine
@@ -18,6 +20,7 @@ private const val vaceMimeType = "application/vnd.volleyace"
 class MainActivity : FlutterActivity() {
 	private var pendingVaceUri: Uri? = null
 	private var vaceChannel: MethodChannel? = null
+	private var pendingBluetoothPermissionResult: MethodChannel.Result? = null
 
 	override fun onCreate(savedInstanceState: Bundle?) {
 		val launchIntent = intent
@@ -32,11 +35,13 @@ class MainActivity : FlutterActivity() {
 		super.configureFlutterEngine(flutterEngine)
 		MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "be.heister.volleyace/voice")
 			.setMethodCallHandler { call, result ->
-				if (call.method == "isOnDeviceRecognitionAvailable") {
-					result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-						SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
-				} else {
-					result.notImplemented()
+				when (call.method) {
+					"isOnDeviceRecognitionAvailable" -> result.success(
+						Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+							SpeechRecognizer.isOnDeviceRecognitionAvailable(this),
+					)
+					"requestBluetoothConnectPermission" -> requestBluetoothConnectPermission(result)
+					else -> result.notImplemented()
 				}
 			}
 		vaceChannel = MethodChannel(
@@ -61,6 +66,38 @@ class MainActivity : FlutterActivity() {
 				}
 			}
 		}
+	}
+
+	private fun requestBluetoothConnectPermission(result: MethodChannel.Result) {
+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+			checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) ==
+				PackageManager.PERMISSION_GRANTED
+		) {
+			result.success(true)
+			return
+		}
+		if (pendingBluetoothPermissionResult != null) {
+			result.error("permission_request_in_progress", "Bluetooth-Berechtigung wird bereits angefragt", null)
+			return
+		}
+		pendingBluetoothPermissionResult = result
+		requestPermissions(
+			arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
+			bluetoothPermissionRequestCode,
+		)
+	}
+
+	override fun onRequestPermissionsResult(
+		requestCode: Int,
+		permissions: Array<out String>,
+		grantResults: IntArray,
+	) {
+		super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+		if (requestCode != bluetoothPermissionRequestCode) return
+		pendingBluetoothPermissionResult?.success(
+			grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED,
+		)
+		pendingBluetoothPermissionResult = null
 	}
 
 	override fun onNewIntent(intent: Intent) {
@@ -100,5 +137,9 @@ class MainActivity : FlutterActivity() {
 			?: if (uri.scheme == "file") File(uri.path!!).readBytes() else null
 			?: throw IllegalArgumentException("Dateiinhalt nicht verfügbar")
 		return mapOf("name" to fileName, "content" to bytes)
+	}
+
+	private companion object {
+		const val bluetoothPermissionRequestCode = 9412
 	}
 }

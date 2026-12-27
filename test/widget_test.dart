@@ -2849,9 +2849,17 @@ void main() {
     ));
     await _pumpUi(tester);
     expect(calls, isEmpty);
+    await tester.tap(find.byKey(const ValueKey('voice-input-selection')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tablet-Mikrofon'));
+    await _pumpUi(tester);
     await tester.tap(find.byKey(const ValueKey('toggle-voice-control')));
     await _pumpUi(tester);
     expect(calls.where((call) => call.method == 'initialize'), hasLength(1));
+    expect(
+        (calls.singleWhere((call) => call.method == 'initialize').arguments
+            as Map)['noBluetooth'],
+        isTrue);
     final listen = calls.lastWhere((call) => call.method == 'listen');
     expect((listen.arguments as Map)['onDevice'], isTrue);
     expect((listen.arguments as Map)['pauseFor'], isNull);

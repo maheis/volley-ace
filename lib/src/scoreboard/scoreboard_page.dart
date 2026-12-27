@@ -43,11 +43,19 @@ class _VoiceDispatcher {
   static final SpeechToText speech = SpeechToText();
   static void Function(String)? onStatus;
   static void Function(SpeechRecognitionError)? onError;
+  static bool? initializedWithBluetoothHeadset;
 
-  static Future<bool> initialize() => speech.initialize(
+  static Future<bool> initialize({required bool useBluetoothHeadset}) async {
+    final available = await speech.initialize(
         onStatus: (status) => onStatus?.call(status),
         onError: (error) => onError?.call(error),
+        options: useBluetoothHeadset
+            ? null
+            : <SpeechConfigOption>[SpeechToText.androidNoBluetooth],
       );
+    if (available) initializedWithBluetoothHeadset = useBluetoothHeadset;
+    return available;
+  }
 }
 
 class ScoreboardPage extends StatefulWidget {
@@ -99,6 +107,8 @@ class _ScoreboardPageState extends State<ScoreboardPage>
     with WidgetsBindingObserver {
   static const Color _blue = AppPalette.blue;
   static const Color _red = AppPalette.red;
+  static final StoreRef<String, Map<String, dynamic>> _voiceSettingsStore =
+      StoreRef<String, Map<String, dynamic>>('settings');
 
   int _leftPoints = 0;
   int _rightPoints = 0;
@@ -126,6 +136,8 @@ class _ScoreboardPageState extends State<ScoreboardPage>
   bool _voiceEnabled = false;
   bool _voiceListening = false;
   bool _voiceStarting = false;
+  bool _voiceBluetoothHeadset = true;
+  bool _voiceInputLoaded = false;
   int _voiceGeneration = 0;
   Timer? _voiceRestartTimer;
   Timer? _voiceVisibilityTimer;
@@ -231,6 +243,17 @@ class _ScoreboardPageState extends State<ScoreboardPage>
       });
     });
     unawaited(_loadPersistedState());
+    unawaited(_loadVoiceInputPreference());
+  }
+
+  Future<void> _loadVoiceInputPreference() async {
+    final settings =
+        await _voiceSettingsStore.record('scoreboardVoice').get(widget.database);
+    if (!mounted) return;
+    setState(() {
+      _voiceBluetoothHeadset = settings?['useBluetoothHeadset'] != false;
+      _voiceInputLoaded = true;
+    });
   }
 
   @override
@@ -246,6 +269,12 @@ class _ScoreboardPageState extends State<ScoreboardPage>
   Future<void> _toggleVoice() async {
     if (_voiceEnabled) {
       await _disableVoice();
+      return;
+    }
+    final initializedInput = _VoiceDispatcher.initializedWithBluetoothHeadset;
+    if (initializedInput != null &&
+        initializedInput != _voiceBluetoothHeadset) {
+      _showVoiceInputRestartMessage();
       return;
     }
     final generation = ++_voiceGeneration;
@@ -273,7 +302,21 @@ class _ScoreboardPageState extends State<ScoreboardPage>
             'Offline-Spracherkennung ist auf diesem Gerät nicht verfügbar.');
         return;
       }
-      final available = await _VoiceDispatcher.initialize();
+      if (_voiceBluetoothHeadset) {
+        final bluetoothPermission =
+            await const MethodChannel('be.heister.volleyace/voice')
+                    .invokeMethod<bool>('requestBluetoothConnectPermission') ??
+                false;
+        if (!mounted || generation != _voiceGeneration) return;
+        if (!bluetoothPermission) {
+          await _voiceFailure(
+              'Bluetooth-Berechtigung fehlt. Erlaube sie in Android oder wähle das Tablet-Mikrofon.');
+          return;
+        }
+      }
+      final available = await _VoiceDispatcher.initialize(
+        useBluetoothHeadset: _voiceBluetoothHeadset,
+      );
       if (!mounted || generation != _voiceGeneration) return;
       if (!available) {
         await _voiceFailure(
@@ -462,11 +505,53 @@ class _ScoreboardPageState extends State<ScoreboardPage>
   Widget _voiceButton() => IconButton(
         key: const ValueKey('toggle-voice-control'),
         tooltip: _voiceEnabled ? 'Sprachsteuerung aus' : 'Sprachsteuerung ein',
-        onPressed: _toggleVoice,
+        onPressed: _voiceInputLoaded ? _toggleVoice : null,
         icon: Icon(_voiceEnabled ? Icons.mic : Icons.mic_off,
             color: _voiceListening ? Colors.green : null),
         isSelected: _voiceEnabled || _voiceStarting,
       );
+
+  Widget _voiceInputButton() => PopupMenuButton<bool>(
+        key: const ValueKey('voice-input-selection'),
+        tooltip: 'Mikrofon auswählen',
+        enabled: _voiceInputLoaded,
+        initialValue: _voiceBluetoothHeadset,
+        onSelected: _setVoiceBluetoothHeadset,
+        icon: Icon(_voiceBluetoothHeadset ? Icons.bluetooth_audio : Icons.mic),
+        itemBuilder: (context) => const [
+          PopupMenuItem<bool>(
+            value: false,
+            child: Text('Tablet-Mikrofon'),
+          ),
+          PopupMenuItem<bool>(
+            value: true,
+            child: Text('Bluetooth-Headset automatisch'),
+          ),
+        ],
+      );
+
+  Future<void> _setVoiceBluetoothHeadset(bool useBluetoothHeadset) async {
+    await _voiceSettingsStore.record('scoreboardVoice').put(
+      widget.database,
+      <String, dynamic>{'useBluetoothHeadset': useBluetoothHeadset},
+    );
+    if (!mounted) return;
+    setState(() => _voiceBluetoothHeadset = useBluetoothHeadset);
+    final initializedInput = _VoiceDispatcher.initializedWithBluetoothHeadset;
+    if (initializedInput != null &&
+        initializedInput != useBluetoothHeadset) {
+      _showVoiceInputRestartMessage();
+    }
+  }
+
+  void _showVoiceInputRestartMessage() {
+    ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(const SnackBar(
+        content: Text(
+            'Die Mikrofonwahl wird nach einem Neustart der App übernommen.'),
+      ));
+  }
 
   Future<void> _loadPersistedState() async {
     final state = await _repository.load();
@@ -1279,8 +1364,10 @@ class _ScoreboardPageState extends State<ScoreboardPage>
         centerTitle: true,
         title: _rotationSetupButton(),
         actions: [
-          if (Theme.of(context).platform == TargetPlatform.android)
+          if (Theme.of(context).platform == TargetPlatform.android) ...[
+            _voiceInputButton(),
             _voiceButton(),
+          ],
           IconButton(
             key: const ValueKey('save-scoreboard-button'),
             tooltip: 'Stand speichern',
