@@ -1,10 +1,10 @@
 name: volleyace
 description: "Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter."
 publish_to: "none"
-version: 0.6.16+616
+version: 0.6.17+617
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.11.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -32,6 +32,8 @@ dependencies:
   archive: ^4.7.1
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.0
+  camera: ^0.11.4
+  camera_desktop: ^3.1.0
   zxing2: ^0.2.4
   image: ^4.13.1
 dev_dependencies:

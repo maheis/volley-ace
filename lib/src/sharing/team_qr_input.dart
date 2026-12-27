@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -14,7 +15,9 @@ import 'package:zxing2/qrcode.dart' as zxing;
 import '../settings/server_connection_client.dart';
 
 typedef TeamQrReader = Future<String?> Function(
-    BuildContext context, bool fromImage);
+  BuildContext context,
+  bool fromImage,
+);
 
 class TeamReadAccess {
   const TeamReadAccess({required this.id, required this.pin});
@@ -24,7 +27,8 @@ class TeamReadAccess {
   static TeamReadAccess parse(String encoded, {required String serverUrl}) {
     if (encoded.length > 4096) {
       throw const FormatException(
-          'Der QR-Code enthält keinen gültigen Team-Lesezugang.');
+        'Der QR-Code enthält keinen gültigen Team-Lesezugang.',
+      );
     }
     final decoded = jsonDecode(encoded);
     if (decoded is! Map ||
@@ -38,35 +42,49 @@ class TeamReadAccess {
             .hasMatch(decoded['id'] as String) ||
         !RegExp(r'^[0-9]{8}$').hasMatch(decoded['readPin'] as String)) {
       throw const FormatException(
-          'Der QR-Code enthält keinen gültigen Team-Lesezugang.');
+        'Der QR-Code enthält keinen gültigen Team-Lesezugang.',
+      );
     }
     if (ServerConnectionClient.originFor(decoded['server'] as String) !=
         ServerConnectionClient.originFor(serverUrl)) {
       throw const FormatException(
-          'Der QR-Code gehört zu einem anderen Server. Bitte zuerst die passende Serververbindung einstellen.');
+        'Der QR-Code gehört zu einem anderen Server. Bitte zuerst die passende Serververbindung einstellen.',
+      );
     }
     return TeamReadAccess(
-        id: decoded['id'] as String, pin: decoded['readPin'] as String);
+      id: decoded['id'] as String,
+      pin: decoded['readPin'] as String,
+    );
   }
 }
 
 class TeamQrInput {
   static bool get supportsCamera =>
       !kIsWeb &&
-      [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS]
-          .contains(defaultTargetPlatform);
+      [
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+        TargetPlatform.linux,
+        TargetPlatform.macOS,
+      ].contains(defaultTargetPlatform);
 
   static Future<String?> read(BuildContext context, bool fromImage) async {
     if (!fromImage && supportsCamera) {
-      return Navigator.of(context).push<String>(MaterialPageRoute(
-        builder: (_) => const _TeamQrCameraPage(),
-      ));
+      if (defaultTargetPlatform == TargetPlatform.linux) {
+        return Navigator.of(context).push<String>(
+          MaterialPageRoute(builder: (_) => const _LinuxTeamQrCameraPage()),
+        );
+      }
+      return Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const _TeamQrCameraPage()),
+      );
     }
     final files = await FilePicker.pickFiles(type: FileType.image);
     if (files.isEmpty) return null;
     if (await files.single.length() > 10 * 1024 * 1024) {
       throw const FormatException(
-          'Das QR-Bild darf höchstens 10 MiB groß sein.');
+        'Das QR-Bild darf höchstens 10 MiB groß sein.',
+      );
     }
     final bytes = await files.single.readAsBytes();
     return Isolate.run(() => decodeImage(bytes));
@@ -75,7 +93,8 @@ class TeamQrInput {
   static String decodeImage(Uint8List bytes) {
     if (bytes.length > 10 * 1024 * 1024) {
       throw const FormatException(
-          'Das QR-Bild darf höchstens 10 MiB groß sein.');
+        'Das QR-Bild darf höchstens 10 MiB groß sein.',
+      );
     }
     try {
       final decoder = image.findDecoderForData(bytes);
@@ -85,16 +104,19 @@ class TeamQrInput {
           info.height <= 0 ||
           info.width * info.height > 16000000) {
         throw const FormatException(
-            'Das Bildformat oder die Bildgröße wird nicht unterstützt.');
+          'Das Bildformat oder die Bildgröße wird nicht unterstützt.',
+        );
       }
       var frame = decoder!.decodeFrame(0);
       if (frame == null) {
         throw const FormatException('Das Bild konnte nicht gelesen werden.');
       }
       if (frame.width > 2000 || frame.height > 2000) {
-        frame = image.copyResize(frame,
-            width: frame.width >= frame.height ? 2000 : null,
-            height: frame.height > frame.width ? 2000 : null);
+        frame = image.copyResize(
+          frame,
+          width: frame.width >= frame.height ? 2000 : null,
+          height: frame.height > frame.width ? 2000 : null,
+        );
       }
       final rgba = frame.getBytes(order: image.ChannelOrder.rgba);
       final pixels = Int32List(frame.width * frame.height);
@@ -103,19 +125,202 @@ class TeamQrInput {
         pixels[index] =
             (rgba[offset] << 16) | (rgba[offset + 1] << 8) | rgba[offset + 2];
       }
-      final source =
-          zxing.RGBLuminanceSource(frame.width, frame.height, pixels);
+      final source = zxing.RGBLuminanceSource(
+        frame.width,
+        frame.height,
+        pixels,
+      );
       final hints = zxing.DecodeHints()..put(zxing.DecodeHintType.tryHarder);
       return zxing.QRCodeReader()
-          .decode(zxing.BinaryBitmap(zxing.HybridBinarizer(source)),
-              hints: hints)
+          .decode(
+            zxing.BinaryBitmap(zxing.HybridBinarizer(source)),
+            hints: hints,
+          )
           .text;
     } on FormatException {
       rethrow;
     } catch (_) {
       throw const FormatException(
-          'Im Bild wurde kein lesbarer QR-Code gefunden.');
+        'Im Bild wurde kein lesbarer QR-Code gefunden.',
+      );
     }
+  }
+
+  static String decodeLuminance(
+    Uint8List bytes,
+    int width,
+    int height,
+    int bytesPerRow,
+  ) {
+    if (width <= 0 ||
+        height <= 0 ||
+        width * height > 16000000 ||
+        bytesPerRow < width ||
+        bytes.length < bytesPerRow * height) {
+      throw const FormatException(
+        'Das Kamerabildformat oder die Bildgröße wird nicht unterstützt.',
+      );
+    }
+    final pixels = Int32List(width * height);
+    for (var y = 0; y < height; y++) {
+      final rowOffset = y * bytesPerRow;
+      final pixelRowOffset = y * width;
+      for (var x = 0; x < width; x++) {
+        final value = bytes[rowOffset + x];
+        pixels[pixelRowOffset + x] = (value << 16) | (value << 8) | value;
+      }
+    }
+    try {
+      final source = zxing.RGBLuminanceSource(width, height, pixels);
+      final hints = zxing.DecodeHints()..put(zxing.DecodeHintType.tryHarder);
+      return zxing.QRCodeReader()
+          .decode(
+            zxing.BinaryBitmap(zxing.HybridBinarizer(source)),
+            hints: hints,
+          )
+          .text;
+    } catch (_) {
+      throw const FormatException('Kein lesbarer QR-Code im Kamerabild.');
+    }
+  }
+}
+
+class _LinuxTeamQrCameraPage extends StatefulWidget {
+  const _LinuxTeamQrCameraPage();
+
+  @override
+  State<_LinuxTeamQrCameraPage> createState() => _LinuxTeamQrCameraPageState();
+}
+
+class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
+  CameraController? _controller;
+  String? _error;
+  bool _starting = true;
+  bool _completed = false;
+  bool _decoding = false;
+  DateTime _lastScan = DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_startCamera());
+  }
+
+  Future<void> _startCamera() async {
+    CameraController? controller;
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        throw StateError('Keine Kamera gefunden.');
+      }
+      controller = CameraController(
+        cameras.first,
+        ResolutionPreset.low,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.yuv420,
+      );
+      _controller = controller;
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _starting = false);
+      await controller.startImageStream(_scanFrame);
+    } catch (error) {
+      if (controller != null) {
+        await controller.dispose();
+      }
+      if (mounted) {
+        setState(() {
+          _controller = null;
+          _starting = false;
+          _error = error is StateError ? error.message : 'Kamerazugriff nicht möglich. GStreamer und die Kameraberechtigung prüfen oder den QR-Code als Bild einlesen.';
+        });
+      }
+    }
+  }
+
+  Future<void> _scanFrame(CameraImage frame) async {
+    final now = DateTime.now();
+    if (_completed ||
+        _decoding ||
+        now.difference(_lastScan) < const Duration(milliseconds: 350) ||
+        frame.format.group != ImageFormatGroup.yuv420 ||
+        frame.planes.isEmpty) {
+      return;
+    }
+    _lastScan = now;
+    _decoding = true;
+    try {
+      final width = frame.width;
+      final height = frame.height;
+      final plane = frame.planes.first;
+      final luminance = Uint8List(width * height);
+      for (var y = 0; y < height; y++) {
+        final rowOffset = y * plane.bytesPerRow;
+        final pixelRowOffset = y * width;
+        luminance.setRange(
+          pixelRowOffset,
+          pixelRowOffset + width,
+          plane.bytes,
+          rowOffset,
+        );
+      }
+      final encoded = await Isolate.run(
+        () => TeamQrInput.decodeLuminance(luminance, width, height, width),
+      );
+      if (mounted && !_completed) {
+        _completed = true;
+        Navigator.of(context).pop(encoded);
+      }
+    } on FormatException {
+      // Most camera frames do not contain a QR code.
+    } catch (error) {
+      if (mounted && !_completed) {
+        setState(() {
+          _error =
+              'QR-Code konnte nicht aus dem Kamerabild gelesen werden: $error';
+        });
+      }
+    } finally {
+      _decoding = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    final controller = _controller;
+    if (controller != null) unawaited(controller.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Team-QR-Code scannen')),
+      body: Column(
+        children: [
+          Expanded(
+            child: _error != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(_error!, textAlign: TextAlign.center),
+                    ),
+                  )
+                : _starting || controller == null
+                ? const Center(child: CircularProgressIndicator())
+                : CameraPreview(controller),
+          ),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('QR-Code vor die Kamera halten'),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -127,8 +332,9 @@ class _TeamQrCameraPage extends StatefulWidget {
 }
 
 class _TeamQrCameraPageState extends State<_TeamQrCameraPage> {
-  final _controller =
-      MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  final _controller = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+  );
   bool _completed = false;
 
   @override
@@ -139,29 +345,35 @@ class _TeamQrCameraPageState extends State<_TeamQrCameraPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Team-QR-Code scannen'), actions: [
-          IconButton(
-              tooltip: 'Kameralicht umschalten',
-              onPressed: () => _controller.toggleTorch(),
-              icon: const Icon(Icons.flash_on)),
-        ]),
-        body: MobileScanner(
-          controller: _controller,
-          onDetect: (capture) {
-            if (_completed || !mounted) return;
-            final values = capture.barcodes
-                .map((barcode) => barcode.rawValue)
-                .whereType<String>();
-            if (values.isEmpty) return;
-            _completed = true;
-            Navigator.of(context).pop(values.first);
-          },
-          errorBuilder: (context, error) => const Center(
-              child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-                'Kamerazugriff nicht möglich. Berechtigung prüfen oder den QR-Code als Bild einlesen.'),
-          )),
+    appBar: AppBar(
+      title: const Text('Team-QR-Code scannen'),
+      actions: [
+        IconButton(
+          tooltip: 'Kameralicht umschalten',
+          onPressed: () => _controller.toggleTorch(),
+          icon: const Icon(Icons.flash_on),
         ),
-      );
+      ],
+    ),
+    body: MobileScanner(
+      controller: _controller,
+      onDetect: (capture) {
+        if (_completed || !mounted) return;
+        final values = capture.barcodes
+            .map((barcode) => barcode.rawValue)
+            .whereType<String>();
+        if (values.isEmpty) return;
+        _completed = true;
+        Navigator.of(context).pop(values.first);
+      },
+      errorBuilder: (context, error) => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Kamerazugriff nicht möglich. Berechtigung prüfen oder den QR-Code als Bild einlesen.',
+          ),
+        ),
+      ),
+    ),
+  );
 }

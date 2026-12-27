@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  camera_desktop
   flutter_secure_storage_windows
   screen_retriever_windows
   speech_to_text_windows

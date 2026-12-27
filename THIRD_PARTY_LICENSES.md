@@ -41,6 +41,8 @@ Team access QR codes use `qr_flutter` (BSD-3-Clause), https://pub.dev/packages/q
 
 Optional QR input uses these packages; their license texts are included in Flutter's bundled license registry:
 
+- `camera`: BSD-3-Clause, https://pub.dev/packages/camera/license
+- `camera_desktop`: MIT, https://pub.dev/packages/camera_desktop/license
 - `mobile_scanner`: BSD-3-Clause, https://pub.dev/packages/mobile_scanner/license
 - `zxing2`: BSD-3-Clause, https://pub.dev/packages/zxing2/license
 - `image`: MIT, https://pub.dev/packages/image/license
