@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+    show compute, defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -185,6 +185,9 @@ class TeamQrInput {
   }
 }
 
+String _decodeCameraLuminance((Uint8List, int, int) frame) =>
+    TeamQrInput.decodeLuminance(frame.$1, frame.$2, frame.$3, frame.$2);
+
 class _LinuxTeamQrCameraPage extends StatefulWidget {
   const _LinuxTeamQrCameraPage();
 
@@ -267,8 +270,9 @@ class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
           rowOffset,
         );
       }
-      final encoded = await Isolate.run(
-        () => TeamQrInput.decodeLuminance(luminance, width, height, width),
+      final encoded = await compute(
+        _decodeCameraLuminance,
+        (luminance, width, height),
       );
       if (mounted && !_completed) {
         _completed = true;

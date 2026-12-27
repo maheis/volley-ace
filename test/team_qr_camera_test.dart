@@ -1,0 +1,140 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:camera_platform_interface/camera_platform_interface.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
+import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:volleyace/src/sharing/team_qr_input.dart';
+
+class FakeCamera extends CameraPlatform {
+  final frames = StreamController<CameraImageData>.broadcast();
+
+  @override
+  Future<List<CameraDescription>> availableCameras() async => [
+    const CameraDescription(
+      name: 'Test camera',
+      lensDirection: CameraLensDirection.external,
+      sensorOrientation: 0,
+    ),
+  ];
+
+  @override
+  Future<int> createCamera(
+    CameraDescription cameraDescription,
+    ResolutionPreset? resolutionPreset, {
+    bool enableAudio = false,
+  }) async => 1;
+
+  @override
+  Future<void> initializeCamera(
+    int cameraId, {
+    ImageFormatGroup imageFormatGroup = ImageFormatGroup.unknown,
+  }) async {}
+
+  @override
+  Stream<CameraInitializedEvent> onCameraInitialized(int cameraId) =>
+      Stream.value(
+        const CameraInitializedEvent(
+          1,
+          640,
+          640,
+          ExposureMode.auto,
+          false,
+          FocusMode.auto,
+          false,
+        ),
+      );
+
+  @override
+  Stream<CameraErrorEvent> onCameraError(int cameraId) => Stream.multi((_) {});
+
+  @override
+  Stream<DeviceOrientationChangedEvent> onDeviceOrientationChanged() =>
+      const Stream.empty();
+
+  @override
+  bool supportsImageStreaming() => true;
+
+  @override
+  Stream<CameraImageData> onStreamedFrameAvailable(
+    int cameraId, {
+    CameraImageStreamOptions? options,
+  }) => frames.stream;
+
+  @override
+  Widget buildPreview(int cameraId) => const SizedBox.expand();
+
+  @override
+  Future<void> dispose(int cameraId) async {}
+}
+
+void main() {
+  testWidgets('Linux camera processes frames in an isolate', (tester) async {
+    final oldPlatform = CameraPlatform.instance;
+    final camera = FakeCamera();
+    CameraPlatform.instance = camera;
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() async {
+      CameraPlatform.instance = oldPlatform;
+      debugDefaultTargetPlatformOverride = null;
+      await camera.frames.close();
+    });
+
+    String? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await TeamQrInput.read(context, false);
+              },
+              child: const Text('Open scanner'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open scanner'));
+    await tester.pumpAndSettle();
+    expect(find.text('QR-Code vor die Kamera halten'), findsOneWidget);
+
+    final rendered = (await tester.runAsync(
+      () => QrPainter(data: 'camera-test', version: QrVersions.auto)
+          .toImageData(512),
+    ))!;
+    final qrImage = image.decodePng(rendered.buffer.asUint8List())!;
+    final canvas = image.Image(width: 640, height: 640);
+    image.fill(canvas, color: image.ColorRgb8(255, 255, 255));
+    image.compositeImage(canvas, qrImage, dstX: 64, dstY: 64);
+    final luminance = Uint8List(640 * 640);
+    for (var y = 0; y < 640; y++) {
+      for (var x = 0; x < 640; x++) {
+        luminance[y * 640 + x] = canvas.getPixel(x, y).r.toInt();
+      }
+    }
+
+    camera.frames.add(
+      CameraImageData(
+        format: const CameraImageFormat(ImageFormatGroup.yuv420, raw: 0),
+        planes: [CameraImagePlane(bytes: luminance, bytesPerRow: 640)],
+        width: 640,
+        height: 640,
+      ),
+    );
+    await tester.pump();
+    for (var i = 0; i < 50 && result == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(result, 'camera-test');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
