@@ -335,13 +335,13 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
 - [ ] statistik pro spieler auf dem spieler
 - [ ] 
 - [x] Kamera unter Linux für QR-Code-Scan nutzbar
-- [ ] schreibzugang icon soll ein stift sein, nicht ein schlüssel
+- [x] Schreibzugang mit Stift statt Schlüssel anzeigen
 
 ## Teams in der Cloud teilen
 
 Stufe 1 unterstützt manuelle Teamveröffentlichungen durch einen Trainer und getrennte, schreibgeschützte Abonnements für weitere Trainer. Zuerst unter **Einstellungen → Cloud** Serveradresse und Server-PIN speichern und die Verbindung prüfen. Es werden sowohl eine aktuelle App als auch ein Server mit den Team-Endpunkten benötigt.
 
-Der Eintrag **Cloud** im Hauptfenster öffnet die Veröffentlichungen und Abonnements. Derselbe Bereich ist über das Wolkensymbol unter **Teams**, die Cloud-Einstellungen und das Teamdetail erreichbar. Auf jeder geteilten Teamkachel gibt es **Lesezugriff anzeigen** als Brillen-Icon; nur der veröffentlichende Trainer sieht zusätzlich **Schreibzugriff anzeigen** als Schlüssel-Icon.
+Der Eintrag **Cloud** im Hauptfenster öffnet die Veröffentlichungen und Abonnements. Derselbe Bereich ist über das Wolkensymbol unter **Teams**, die Cloud-Einstellungen und das Teamdetail erreichbar. Auf jeder geteilten Teamkachel gibt es **Lesezugriff anzeigen** als Brillen-Icon; nur der veröffentlichende Trainer sieht zusätzlich **Schreibzugriff anzeigen** als Stift-Icon.
 
 1. **Team veröffentlichen:** Lokales Team auswählen und die Freigabe bestätigen. Übertragen werden Kader, zugeordnete Spiele einschließlich Verlauf und Statistiken, Trainings mit Teilnahme und Kommentaren sowie die zugehörigen Pläne, Übungen und eingebetteten Taktiken. Der Serverbetreiber kann die Inhalte lesen; es gibt keine Ende-zu-Ende-Verschlüsselung.
    In der Spieler-/Trainerverwaltung werden lokale und globale Personen-ID zusammen angezeigt, z. B. `2-AB`. Ohne globale ID erscheint nur die lokale Nummer. Für die Zuordnung auf einem anderen Gerät wird der globale Teil nach dem Bindestrich verwendet; er gilt nur für den zugehörigen Server.

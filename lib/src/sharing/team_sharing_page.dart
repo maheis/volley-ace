@@ -457,7 +457,7 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
                                     onPressed: _busy
                                         ? null
                                         : () => _access(entry, write: true),
-                                    icon: const Icon(Icons.key_outlined),
+                                    icon: const Icon(Icons.edit_outlined),
                                   ),
                                 PopupMenuButton<String>(
                                   enabled: !_busy,

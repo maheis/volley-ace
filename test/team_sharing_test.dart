@@ -1079,6 +1079,10 @@ void main() {
         find.byKey(ValueKey('show-read-access-${published.recordKey}')),
       );
       expect((readButton.icon as Icon).icon, CupertinoIcons.eyeglasses);
+      final writeButton = tester.widget<IconButton>(
+        find.byKey(ValueKey('show-write-access-${published.recordKey}')),
+      );
+      expect((writeButton.icon as Icon).icon, Icons.edit_outlined);
       await tester.tap(
         find.byKey(ValueKey('show-read-access-${published.recordKey}')),
       );
