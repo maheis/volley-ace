@@ -1,7 +1,7 @@
 name: volleyace
 description: "Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter."
 publish_to: "none"
-version: 0.6.18+618
+version: 0.6.19+619
 
 environment:
   sdk: ">=3.11.0 <4.0.0"
