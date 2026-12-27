@@ -14,10 +14,8 @@ import 'package:zxing2/qrcode.dart' as zxing;
 
 import '../settings/server_connection_client.dart';
 
-typedef TeamQrReader = Future<String?> Function(
-  BuildContext context,
-  bool fromImage,
-);
+typedef TeamQrReader =
+    Future<String?> Function(BuildContext context, bool fromImage);
 
 class TeamReadAccess {
   const TeamReadAccess({required this.id, required this.pin});
@@ -38,8 +36,9 @@ class TeamReadAccess {
         decoded['readPin'] is! String ||
         decoded.containsKey('writeKey') ||
         decoded['server'] is! String ||
-        !RegExp(r'^(?:[a-f0-9]{16}|[a-f0-9]{32})$')
-            .hasMatch(decoded['id'] as String) ||
+        !RegExp(
+          r'^(?:[a-f0-9]{16}|[a-f0-9]{32})$',
+        ).hasMatch(decoded['id'] as String) ||
         !RegExp(r'^[0-9]{8}$').hasMatch(decoded['readPin'] as String)) {
       throw const FormatException(
         'Der QR-Code enthält keinen gültigen Team-Lesezugang.',
@@ -197,6 +196,9 @@ class _LinuxTeamQrCameraPage extends StatefulWidget {
 
 class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
   CameraController? _controller;
+  List<CameraDescription> _cameras = [];
+  int _selectedCamera = 0;
+  int _cameraGeneration = 0;
   String? _error;
   bool _starting = true;
   bool _completed = false;
@@ -206,47 +208,117 @@ class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
   @override
   void initState() {
     super.initState();
-    unawaited(_startCamera());
+    unawaited(_loadCameras());
   }
 
-  Future<void> _startCamera() async {
-    CameraController? controller;
+  Future<void> _loadCameras() async {
     try {
       final cameras = await availableCameras();
+      if (!mounted) return;
       if (cameras.isEmpty) {
         throw StateError('Keine Kamera gefunden.');
       }
-      controller = CameraController(
-        cameras.first,
-        ResolutionPreset.low,
-        enableAudio: false,
-        imageFormatGroup: ImageFormatGroup.yuv420,
-      );
-      _controller = controller;
-      await controller.initialize();
-      if (!mounted) {
-        await controller.dispose();
-        return;
-      }
-      setState(() => _starting = false);
-      await controller.startImageStream(_scanFrame);
+      _cameras = cameras;
+      await _openCamera(0);
     } catch (error) {
-      if (controller != null) {
-        await controller.dispose();
-      }
       if (mounted) {
         setState(() {
-          _controller = null;
           _starting = false;
-          _error = error is StateError ? error.message : 'Kamerazugriff nicht möglich. GStreamer und die Kameraberechtigung prüfen oder den QR-Code als Bild einlesen.';
+          _error = error is StateError
+              ? error.message
+              : 'Kameras konnten nicht ermittelt werden. Bitte den Kamerazugriff prüfen.';
         });
       }
     }
   }
 
-  Future<void> _scanFrame(CameraImage frame) async {
+  Future<void> _closeCamera(CameraController controller) async {
+    try {
+      if (controller.value.isStreamingImages) {
+        await controller.stopImageStream();
+      }
+    } finally {
+      await controller.dispose();
+    }
+  }
+
+  Future<void> _openCamera(int index) async {
+    final oldController = _controller;
+    final generation = ++_cameraGeneration;
+    setState(() {
+      _selectedCamera = index;
+      _controller = null;
+      _starting = true;
+      _error = null;
+    });
+    CameraController? controller;
+    Object? failure;
+    StackTrace? failureStack;
+    try {
+      if (oldController != null) await _closeCamera(oldController);
+      if (!mounted) return;
+      final nextController = CameraController(
+        _cameras[index],
+        ResolutionPreset.low,
+        enableAudio: false,
+        imageFormatGroup: ImageFormatGroup.yuv420,
+      );
+      controller = nextController;
+      await nextController.initialize();
+      if (!mounted) return;
+      await nextController.startImageStream(
+        (frame) => _scanFrame(frame, generation),
+      );
+      if (!mounted) return;
+      _controller = nextController;
+      controller = null;
+    } catch (error, stack) {
+      failure = error;
+      failureStack = stack;
+    } finally {
+      if (controller != null) {
+        try {
+          await _closeCamera(controller);
+        } catch (error, stack) {
+          if (failure == null) {
+            failure = error;
+            failureStack = stack;
+          } else {
+            FlutterError.reportError(
+              FlutterErrorDetails(
+                exception: error,
+                stack: stack,
+                context: ErrorDescription('beim Schließen der Kamera'),
+              ),
+            );
+          }
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          if (failure != null) {
+            _error =
+                'Kamerazugriff nicht möglich. GStreamer und die Kameraberechtigung prüfen oder den QR-Code als Bild einlesen.';
+          }
+        });
+      } else if (failure != null) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: failure,
+            stack: failureStack,
+            context: ErrorDescription('beim Wechseln der Kamera'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _scanFrame(CameraImage frame, int generation) async {
     final now = DateTime.now();
     if (_completed ||
+        _starting ||
+        generation != _cameraGeneration ||
         _decoding ||
         now.difference(_lastScan) < const Duration(milliseconds: 350) ||
         frame.format.group != ImageFormatGroup.yuv420 ||
@@ -270,18 +342,19 @@ class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
           rowOffset,
         );
       }
-      final encoded = await compute(
-        _decodeCameraLuminance,
-        (luminance, width, height),
-      );
-      if (mounted && !_completed) {
+      final encoded = await compute(_decodeCameraLuminance, (
+        luminance,
+        width,
+        height,
+      ));
+      if (mounted && !_completed && generation == _cameraGeneration) {
         _completed = true;
         Navigator.of(context).pop(encoded);
       }
     } on FormatException {
       // Most camera frames do not contain a QR code.
     } catch (error) {
-      if (mounted && !_completed) {
+      if (mounted && !_completed && generation == _cameraGeneration) {
         setState(() {
           _error =
               'QR-Code konnte nicht aus dem Kamerabild gelesen werden: $error';
@@ -294,8 +367,21 @@ class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
 
   @override
   void dispose() {
+    _cameraGeneration++;
     final controller = _controller;
-    if (controller != null) unawaited(controller.dispose());
+    if (controller != null) {
+      unawaited(
+        _closeCamera(controller).catchError((Object error, StackTrace stack) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              context: ErrorDescription('beim Schließen der Kamera'),
+            ),
+          );
+        }),
+      );
+    }
     super.dispose();
   }
 
@@ -303,7 +389,30 @@ class _LinuxTeamQrCameraPageState extends State<_LinuxTeamQrCameraPage> {
   Widget build(BuildContext context) {
     final controller = _controller;
     return Scaffold(
-      appBar: AppBar(title: const Text('Team-QR-Code scannen')),
+      appBar: AppBar(
+        title: const Text('Team-QR-Code scannen'),
+        actions: [
+          if (_cameras.length > 1)
+            PopupMenuButton<int>(
+              tooltip: 'Kamera wechseln',
+              enabled: !_starting,
+              icon: const Icon(Icons.cameraswitch),
+              onSelected: (index) {
+                if (index != _selectedCamera || _error != null) {
+                  unawaited(_openCamera(index));
+                }
+              },
+              itemBuilder: (_) => [
+                for (var index = 0; index < _cameras.length; index++)
+                  CheckedPopupMenuItem<int>(
+                    value: index,
+                    checked: index == _selectedCamera && _controller != null,
+                    child: Text('${index + 1}. ${_cameras[index].name}'),
+                  ),
+              ],
+            ),
+        ],
+      ),
       body: Column(
         children: [
           Expanded(
