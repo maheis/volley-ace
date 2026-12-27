@@ -122,6 +122,18 @@ class CloudProjectionRepository {
 
       final existingProjection =
           await _store.record(team.recordKey).get(transaction);
+      final ownedPeople = <int>{
+        for (final id in (existingProjection?['ownedPeople'] as List? ?? const []))
+          if (id is num) id.toInt(),
+      };
+      final otherOwnedPeople = <int>{};
+      for (final row in await _store.find(transaction)) {
+        if (row.key == team.recordKey) continue;
+        final ids = row.value['ownedPeople'];
+        if (ids is List) {
+          otherOwnedPeople.addAll(ids.whereType<num>().map((id) => id.toInt()));
+        }
+      }
 
       final personMap = <int, int>{};
       final teamPlayerMap = <int, int>{};
@@ -196,8 +208,13 @@ class CloudProjectionRepository {
                     person.globalId?.value == globalId.value)
                 .firstOrNull;
         if (localPerson == null) {
+          final previouslyMappedId = personMap[sourceId];
           final localId = personMap[sourceId] ??
               _nextId(usedPersonIds, _max(usedPersonIds) + 1);
+          if (previouslyMappedId == null ||
+              !people.any((person) => person.id == localId)) {
+            ownedPeople.add(localId);
+          }
           localPerson = LocalPerson(
             id: localId,
             memberNumber:
@@ -218,6 +235,9 @@ class CloudProjectionRepository {
           );
           people.removeWhere((person) => person.id == localId);
           people.add(localPerson);
+        }
+        if (otherOwnedPeople.contains(localPerson.id)) {
+          ownedPeople.add(localPerson.id);
         }
         personMap[sourceId] = localPerson.id;
       }
@@ -525,6 +545,7 @@ class CloudProjectionRepository {
         'teamLocalId': localTeamId,
         'teams': projectedTeamIds,
         'people': projectedPersonIds,
+        'ownedPeople': ownedPeople.where(projectedPersonIds.contains).toList(),
         'matches': projectedLockedMatchIds,
         'training': projectedTrainingIds,
         'plans': projectedPlanIds,
@@ -552,8 +573,18 @@ class CloudProjectionRepository {
     });
   }
 
-  Future<void> remove(CloudTeam team) async {
+  Future<void> remove(CloudTeam team, {int? expectedRevision}) async {
     await database.transaction((transaction) async {
+      if (expectedRevision != null) {
+        final current =
+            await _cloudTeamsStore.record(team.recordKey).get(transaction);
+        if (current == null ||
+            current['owner'] == true ||
+            current['revision'] != expectedRevision) {
+          throw const CloudProjectionException(
+              'Das Abonnement wurde inzwischen geändert oder entfernt. Bitte erneut prüfen.');
+        }
+      }
       final projection = await _store.record(team.recordKey).get(transaction);
       if (projection == null) {
         await _cloudTeamsStore.record(team.recordKey).delete(transaction);
@@ -568,6 +599,12 @@ class CloudProjectionRepository {
           : <int>{};
       final personIds = (projection['people'] is List)
           ? (projection['people'] as List)
+              .whereType<num>()
+              .map((id) => id.toInt())
+              .toSet()
+          : <int>{};
+      final ownedPeople = (projection['ownedPeople'] is List)
+          ? (projection['ownedPeople'] as List)
               .whereType<num>()
               .map((id) => id.toInt())
               .toSet()
@@ -605,6 +642,14 @@ class CloudProjectionRepository {
               .toList()
           : <Team>[];
       teams.removeWhere((team) => teamIds.contains(team.id));
+      final referencedPeople = <int>{
+        for (final remainingTeam in teams)
+          for (final player in remainingTeam.players)
+            if (player.personId != null) player.personId!,
+        for (final remainingTeam in teams)
+          for (final coach in remainingTeam.coaches)
+            if (coach.personId != null) coach.personId!,
+      };
       await _teamsStore.record('all').put(
           transaction, {'teams': teams.map((team) => team.toJson()).toList()});
 
@@ -627,7 +672,9 @@ class CloudProjectionRepository {
           : <LocalPerson>[];
       people.removeWhere((person) =>
           personIds.contains(person.id) &&
-          !remainingProjectionPeople.contains(person.id));
+          ownedPeople.contains(person.id) &&
+          !remainingProjectionPeople.contains(person.id) &&
+          !referencedPeople.contains(person.id));
       await _peopleStore.record('all').put(transaction,
           {'people': people.map((person) => person.toJson()).toList()});
 

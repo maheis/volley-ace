@@ -13,6 +13,15 @@ import 'team_publication.dart';
 
 String teamIdAlias(String id) => id.substring(0, 16);
 
+class TeamPublicationRevokedException implements Exception {
+  const TeamPublicationRevokedException();
+}
+
+bool _isConfirmedRevocation(ServerRequestException error, CloudTeam entry) =>
+    error.statusCode == 410 &&
+    error.errorCode == 'team_publication_revoked' &&
+    error.resourceId == entry.id;
+
 abstract interface class TeamKeyStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -393,12 +402,19 @@ class TeamSharingRepository {
   }
 
   Future<CloudTeam> fetch(CloudTeam entry) async {
-    final response = await _request('GET', '/api/v1/teams/${entry.id}',
-        origin: entry.origin,
-        headers: {
-          'X-Team-Key': await _key(entry, entry.owner ? 'write' : 'read')
-        });
-    return _response(response, previous: entry);
+    try {
+      final response = await _request('GET', '/api/v1/teams/${entry.id}',
+          origin: entry.origin,
+          headers: {
+            'X-Team-Key': await _key(entry, entry.owner ? 'write' : 'read')
+          });
+      return _response(response, previous: entry);
+    } on ServerRequestException catch (error) {
+      if (_isConfirmedRevocation(error, entry)) {
+        throw const TeamPublicationRevokedException();
+      }
+      rethrow;
+    }
   }
 
   Future<CloudTeam> refresh(CloudTeam entry) async {
@@ -417,14 +433,29 @@ class TeamSharingRepository {
       await CloudProjectionRepository(database).remove(entry);
     }
     if (entry.owner && entry.revision > 0) {
-      await _request('DELETE', '/api/v1/teams/${entry.id}',
-          origin: entry.origin,
-          headers: {
-            'X-Team-Key': await _key(entry, 'write'),
-            'If-Match': '${entry.revision}'
-          });
+      try {
+        await _request('DELETE', '/api/v1/teams/${entry.id}',
+            origin: entry.origin,
+            headers: {
+              'X-Team-Key': await _key(entry, 'write'),
+              'If-Match': '${entry.revision}'
+            });
+      } on ServerRequestException catch (error) {
+        if (!_isConfirmedRevocation(error, entry)) rethrow;
+      }
     }
     if (entry.owner) await _store.record(entry.recordKey).delete(database);
+    await _keys.delete(entry.keyName('read'));
+    await _keys.delete(entry.keyName('write'));
+  }
+
+  Future<void> removeRevoked(CloudTeam entry) async {
+    if (entry.owner) {
+      throw const ServerRequestException(
+          'Eine eigene Veröffentlichung kann nicht als Leseabo entfernt werden.');
+    }
+    await CloudProjectionRepository(database)
+        .remove(entry, expectedRevision: entry.revision);
     await _keys.delete(entry.keyName('read'));
     await _keys.delete(entry.keyName('write'));
   }

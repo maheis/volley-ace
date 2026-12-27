@@ -71,6 +71,8 @@ class MemoryTeamServer extends ServerConnectionClient {
   String? writeKey;
   bool loseCreateResponse = false;
   bool losePersonResponse = false;
+  String? revokedId;
+  ServerRequestException? getFailure;
   Completer<void>? teamGetGate;
   final methods = <String>[];
   final people = <String, String>{};
@@ -123,7 +125,18 @@ class MemoryTeamServer extends ServerConnectionClient {
     if (method == 'GET' && teamGetGate != null) {
       await teamGetGate!.future;
     }
+    if (method == 'GET' && getFailure != null) throw getFailure!;
     if (stored == null) {
+      if (revokedId != null && path.endsWith(revokedId!)) {
+        if (headers['X-Team-Key'] != writeKey &&
+            (method != 'GET' || headers['X-Team-Key'] != readPIN)) {
+          throw const ServerRequestException('Verboten', statusCode: 403);
+        }
+        throw ServerRequestException('Widerrufen',
+            statusCode: 410,
+            errorCode: 'team_publication_revoked',
+            resourceId: revokedId);
+      }
       throw const ServerRequestException('Fehlt', statusCode: 404);
     }
     if (headers['X-Team-Key'] != writeKey &&
@@ -135,6 +148,7 @@ class MemoryTeamServer extends ServerConnectionClient {
       throw const ServerRequestException('Konflikt', statusCode: 409);
     }
     if (method == 'DELETE') {
+      revokedId = stored!['id'] as String;
       stored = null;
       return null;
     }
@@ -279,6 +293,8 @@ void main() {
         .single.name, 'Neu 3');
     await tester.runAsync(() async {
       await expectLater(reader.refresh(subscribed),
+          throwsA(isA<CloudProjectionException>()));
+      await expectLater(reader.removeRevoked(subscribed),
           throwsA(isA<CloudProjectionException>()));
       expect((await reader.load()).single.revision, 3);
     });
@@ -435,6 +451,240 @@ void main() {
     expect(find.text('Neuer Teamstand verfügbar'), findsNothing);
     expect((await tester.runAsync(reader.load))!.single.revision, 1);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('revoked subscription is removed automatically and reported',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase = await databaseFactoryMemory.openDatabase('revoked-reader');
+      await TeamsRepository(readerDatabase)
+          .save([team.copyWith(name: 'Eigenes Team')]);
+      final readerKeys = MemoryTeamKeys();
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: readerKeys, client: server);
+      await reader.subscribe(published.id, server.readPIN!);
+      await repository.remove(published);
+      return (readerDatabase, reader, readerKeys);
+    });
+    final (readerDatabase, reader, readerKeys) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+      home: SubscriptionUpdateWatcher(
+        database: readerDatabase,
+        settings: settings,
+        repository: reader,
+        child: const Scaffold(body: Text('Start')),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Freigabe aufgehoben, Abo entfernt'), findsOneWidget);
+    expect(find.text('Neuer Teamstand verfügbar'), findsNothing);
+    expect(await tester.runAsync(reader.load), isEmpty);
+    expect((await tester.runAsync(() => TeamsRepository(readerDatabase).load()))!
+        .map((team) => team.name), ['Eigenes Team']);
+    expect(readerKeys.values, isEmpty);
+    expect((await tester.runAsync(() => TeamsRepository(database).load()))!
+        .single.name, 'Lokales Team');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('manual full sync removes a revoked subscription', (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase = await databaseFactoryMemory.openDatabase('revoked-sync-reader');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      await reader.subscribe(published.id, server.readPIN!);
+      await repository.remove(published);
+      return (readerDatabase, reader);
+    });
+    final (readerDatabase, reader) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+      home: TeamSharingPage(database: readerDatabase, repository: reader),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sync-published-teams')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Freigabe aufgehoben, Abo entfernt'), findsOneWidget);
+    expect(await tester.runAsync(reader.load), isEmpty);
+    expect(await tester.runAsync(() => TeamsRepository(readerDatabase).load()), isEmpty);
+  });
+
+  testWidgets('manual single-team refresh removes a revoked subscription',
+      (tester) async {
+    final prepared = await tester.runAsync(() async {
+      final published = await repository.publish(team);
+      final readerDatabase = await databaseFactoryMemory.openDatabase('revoked-single-reader');
+      final reader = TeamSharingRepository(readerDatabase,
+          settings: settings, keyStore: MemoryTeamKeys(), client: server);
+      await reader.subscribe(published.id, server.readPIN!);
+      await repository.remove(published);
+      return (readerDatabase, reader);
+    });
+    final (readerDatabase, reader) = prepared!;
+    addTearDown(readerDatabase.close);
+    await tester.pumpWidget(MaterialApp(
+      home: TeamSharingPage(database: readerDatabase, repository: reader),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Team-Aktionen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aktualisieren'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Freigabe aufgehoben, Abo entfernt'), findsOneWidget);
+    expect(await tester.runAsync(reader.load), isEmpty);
+  });
+
+  test('unconfirmed errors never remove a subscription', () async {
+    final published = await repository.publish(team);
+    final readerDatabase = await databaseFactoryMemory.openDatabase('safe-revocation');
+    addTearDown(readerDatabase.close);
+    final reader = TeamSharingRepository(readerDatabase,
+        settings: settings, keyStore: MemoryTeamKeys(), client: server);
+    await reader.subscribe(published.id, server.readPIN!);
+    final errors = [
+      const ServerRequestException('offline'),
+      const ServerRequestException('missing', statusCode: 404),
+      const ServerRequestException('forbidden', statusCode: 403),
+      const ServerRequestException('gone', statusCode: 410),
+      const ServerRequestException('wrong team', statusCode: 410,
+          errorCode: 'team_publication_revoked',
+          resourceId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'),
+    ];
+    for (final error in errors) {
+      server.getFailure = error;
+      final result = await SubscriptionUpdateCoordinator.forDatabase(readerDatabase)
+          .check(repository: reader, isActive: () => true,
+              confirm: (_, _) async => fail('Unexpected confirmation'));
+      expect(result.failures, hasLength(1));
+      expect(result.removed, isEmpty);
+      expect(await reader.load(), hasLength(1));
+      expect(await TeamsRepository(readerDatabase).load(), hasLength(1));
+    }
+  });
+
+  test('owner can finish removal after a lost delete response', () async {
+    final published = await repository.publish(team);
+    await server.requestJson(
+      serverUrl: settings.serverUrl,
+      method: 'DELETE',
+      path: '/api/v1/teams/${published.id}',
+      allowUntrustedCertificate: false,
+      headers: {
+        'X-Team-Key': keys.values[published.keyName('write')]!,
+        'If-Match': '${published.revision}',
+      },
+    );
+    await repository.remove(published);
+    expect(await repository.load(), isEmpty);
+    expect(keys.values, isEmpty);
+    expect(await TeamsRepository(database).load(), hasLength(1));
+  });
+
+  test('revocation preserves locally owned shared people', () async {
+    final readerDatabase = await databaseFactoryMemory.openDatabase('revoked-person');
+    addTearDown(readerDatabase.close);
+    const identity = GlobalPersonId(serverId: MemoryTeamServer.serverID, value: 'A');
+    const localPerson = LocalPerson(id: 7, memberNumber: 7, name: 'Lokal',
+        isPlayer: true, globalId: identity);
+    const sourcePerson = LocalPerson(id: 91, memberNumber: 91, name: 'Lokal',
+        isPlayer: true, globalId: identity);
+    const cloudPerson = LocalPerson(id: 92, memberNumber: 92, name: 'Nur Cloud',
+        isPlayer: true);
+    TeamPlayer player(int id, int personId, String name) => TeamPlayer(
+        id: id, name: name, number: 1, birthDate: null,
+        position: '', profile: '', personId: personId);
+    final localTeam = Team(id: 1, name: 'Eigenes Team',
+        players: [player(1, 7, 'Lokal')], coaches: const []);
+    final cloudTeam = Team(id: 2, name: 'Cloud Team',
+        players: [player(2, 91, 'Lokal'), player(3, 92, 'Nur Cloud')],
+        coaches: const []);
+    await PeopleRepository(readerDatabase).save([localPerson]);
+    await TeamsRepository(readerDatabase).save([localTeam]);
+    const id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    server.readPIN = '12345678';
+    server.stored = {
+      'id': id, 'revision': 1,
+      'payload': {
+        'type': 'team-publication', 'formatVersion': 1,
+        'team': cloudTeam.toJson(), 'teams': [cloudTeam.toJson()],
+        'people': {'people': [sourcePerson.toJson(), cloudPerson.toJson()]},
+      },
+    };
+    final reader = TeamSharingRepository(readerDatabase,
+        settings: settings, keyStore: MemoryTeamKeys(), client: server);
+    await reader.subscribe(id, server.readPIN!);
+    expect(await PeopleRepository(readerDatabase).load(), hasLength(2));
+    server.stored = null;
+    server.revokedId = id;
+    final result = await SubscriptionUpdateCoordinator.forDatabase(readerDatabase)
+        .check(repository: reader, isActive: () => true,
+            confirm: (_, _) async => fail('Unexpected confirmation'));
+    expect(result.removed, ['Cloud Team']);
+    final remaining = await PeopleRepository(readerDatabase).load();
+    expect(remaining.map((person) => person.id), [localPerson.id]);
+    expect((await TeamsRepository(readerDatabase).load()).single.players.single.personId,
+        localPerson.id);
+  });
+
+  test('shared projected people remain until their last subscription is removed',
+      () async {
+    final readerDatabase = await databaseFactoryMemory.openDatabase('shared-people');
+    addTearDown(readerDatabase.close);
+    const person = LocalPerson(id: 1, memberNumber: 1, name: 'Cloud',
+        isPlayer: true,
+        globalId: GlobalPersonId(serverId: MemoryTeamServer.serverID, value: 'A'));
+    const cloudTeam = Team(id: 1, name: 'Cloud Team', coaches: [], players: [
+      TeamPlayer(id: 1, name: 'Cloud', number: 1, birthDate: null,
+          position: '', profile: '', personId: 1),
+    ]);
+    final payload = {
+      'type': 'team-publication', 'formatVersion': 1,
+      'team': cloudTeam.toJson(), 'teams': [cloudTeam.toJson()],
+      'people': {'people': [person.toJson()]},
+    };
+    server.readPIN = '12345678';
+    final reader = TeamSharingRepository(readerDatabase,
+        settings: settings, keyStore: MemoryTeamKeys(), client: server);
+    server.stored = {'id': 'a' * 32, 'revision': 1, 'payload': payload};
+    final first = await reader.subscribe('a' * 32, server.readPIN!);
+    server.stored = {'id': 'b' * 32, 'revision': 1, 'payload': payload};
+    final second = await reader.subscribe('b' * 32, server.readPIN!);
+    expect(await PeopleRepository(readerDatabase).load(), hasLength(1));
+    await reader.remove(first);
+    expect(await PeopleRepository(readerDatabase).load(), hasLength(1));
+    await reader.remove(second);
+    expect(await PeopleRepository(readerDatabase).load(), isEmpty);
+  });
+
+  test('legacy subscription does not delete people of unknown ownership',
+      () async {
+    final readerDatabase = await databaseFactoryMemory.openDatabase('legacy-people');
+    addTearDown(readerDatabase.close);
+    const person = LocalPerson(id: 1, memberNumber: 1, name: 'Alt', isPlayer: true);
+    const cloudTeam = Team(id: 1, name: 'Alt', coaches: [], players: [
+      TeamPlayer(id: 1, name: 'Alt', number: 1, birthDate: null,
+          position: '', profile: '', personId: 1),
+    ]);
+    server.readPIN = '12345678';
+    server.stored = {'id': 'a' * 32, 'revision': 1, 'payload': {
+      'type': 'team-publication', 'formatVersion': 1,
+      'team': cloudTeam.toJson(), 'teams': [cloudTeam.toJson()],
+      'people': {'people': [person.toJson()]},
+    }};
+    final reader = TeamSharingRepository(readerDatabase,
+        settings: settings, keyStore: MemoryTeamKeys(), client: server);
+    final entry = await reader.subscribe('a' * 32, server.readPIN!);
+    final record = StoreRef<String, Map<String, dynamic>>('cloud_projections')
+        .record(entry.recordKey);
+    final projection = Map<String, dynamic>.from(
+        (await record.get(readerDatabase))!)..remove('ownedPeople');
+    await record.put(readerDatabase, projection);
+    await reader.remove(entry);
+    expect(await TeamsRepository(readerDatabase).load(), isEmpty);
+    expect(await PeopleRepository(readerDatabase).load(), hasLength(1));
   });
 
   test('in-flight refresh cannot restore a removed subscription', () async {

@@ -19,11 +19,13 @@ class SubscriptionCheckResult {
   const SubscriptionCheckResult({
     required this.checked,
     required this.imported,
+    required this.removed,
     required this.failures,
   });
 
   final int checked;
   final int imported;
+  final List<String> removed;
   final List<String> failures;
 }
 
@@ -51,6 +53,7 @@ class SubscriptionUpdateCoordinator {
     await previous;
     var checked = 0;
     var imported = 0;
+    final removed = <String>[];
     final failures = <String>[];
     try {
       if (isActive()) {
@@ -86,6 +89,14 @@ class SubscriptionUpdateCoordinator {
             } else {
               _postponed[entry.recordKey] = remote.revision;
             }
+          } on TeamPublicationRevokedException {
+            try {
+              await repository.removeRevoked(entry);
+              _postponed.remove(entry.recordKey);
+              removed.add(entry.name);
+            } catch (error) {
+              failures.add('${entry.name}: ${_message(error)}');
+            }
           } catch (error) {
             failures.add('${entry.name}: ${_message(error)}');
           }
@@ -99,6 +110,7 @@ class SubscriptionUpdateCoordinator {
     return SubscriptionCheckResult(
       checked: checked,
       imported: imported,
+      removed: removed,
       failures: failures,
     );
   }
@@ -203,6 +215,15 @@ class _SubscriptionUpdateWatcherState extends State<SubscriptionUpdateWatcher>
       _checking = false;
     }
     if (!mounted) return;
+    if (result.removed.isNotEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Freigabe aufgehoben, Abo entfernt: ${result.removed.join(', ')}',
+          ),
+        ),
+      );
+    }
     if (result.failures.isEmpty) {
       _reportedError = false;
     } else if (!_reportedError) {

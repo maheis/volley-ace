@@ -231,7 +231,8 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
       failures.addAll(subscriptions.failures);
       final summary = 'Synchronisiert: $successes/${entries.length}. '
           'Abos: ${subscriptions.checked} geprüft, '
-          '${subscriptions.imported} importiert.';
+          '${subscriptions.imported} importiert.'
+          '${subscriptions.removed.isEmpty ? '' : '\nFreigabe aufgehoben, Abo entfernt: ${subscriptions.removed.join(', ')}'}';
       if (failures.isNotEmpty) {
         setState(() => _error = '$summary\n${failures.join('\n')}');
       } else {
@@ -411,7 +412,20 @@ class _TeamSharingPageState extends State<TeamSharingPage> {
     switch (action) {
       case 'refresh':
         await _perform(() async {
-          await _repository!.refresh(entry);
+          try {
+            await _repository!.refresh(entry);
+          } on TeamPublicationRevokedException {
+            if (entry.owner) {
+              throw const ServerRequestException(
+                  'Die Veröffentlichung wurde bereits beendet.');
+            }
+            await _repository!.removeRevoked(entry);
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('Freigabe aufgehoben, Abo entfernt: ${entry.name}'),
+              ));
+            }
+          }
         });
       case 'publish':
         await _publish(entry);

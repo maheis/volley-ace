@@ -54,9 +54,12 @@ class SecureServerCredentialStore implements ServerCredentialStore {
 enum ServerConnectionState { connected, certificateApprovalRequired, failed }
 
 class ServerRequestException implements Exception {
-  const ServerRequestException(this.message, {this.statusCode});
+  const ServerRequestException(this.message,
+      {this.statusCode, this.errorCode, this.resourceId});
   final String message;
   final int? statusCode;
+  final String? errorCode;
+  final String? resourceId;
 
   @override
   String toString() => message;
@@ -303,6 +306,30 @@ class ServerConnectionClient {
       final response =
           await request.close().timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        String? errorCode;
+        String? resourceId;
+        if (response.statusCode == 410 &&
+            response.headers.contentType?.mimeType == 'application/json') {
+          final body = BytesBuilder(copy: false);
+          await for (final chunk
+              in response.timeout(const Duration(seconds: 30))) {
+            if (body.length + chunk.length > 4096) {
+              throw const ServerRequestException(
+                  'Ungültige Serverantwort zum Teamstatus.', statusCode: 410);
+            }
+            body.add(chunk);
+          }
+          try {
+            final decoded = jsonDecode(utf8.decode(body.takeBytes()));
+            if (decoded is Map<String, dynamic>) {
+              errorCode = decoded['code'] is String ? decoded['code'] : null;
+              resourceId = decoded['id'] is String ? decoded['id'] : null;
+            }
+          } on FormatException {
+            throw const ServerRequestException(
+                'Ungültige Serverantwort zum Teamstatus.', statusCode: 410);
+          }
+        }
         throw ServerRequestException(
             switch (response.statusCode) {
               401 => 'Die Server-PIN wurde abgelehnt.',
@@ -310,6 +337,7 @@ class ServerConnectionClient {
                 'Der Team-Zugang ist ungültig oder erlaubt diese Aktion nicht.',
               404 =>
                 'Team nicht verfügbar. Veröffentlichung und Serverversion prüfen.',
+              410 => 'Teamfreigabe nicht mehr verfügbar.',
               409 =>
                 'Der Serverstand hat sich geändert. Bitte zuerst aktualisieren.',
               413 =>
@@ -318,7 +346,9 @@ class ServerConnectionClient {
               _ =>
                 'Serveranfrage fehlgeschlagen (HTTP ${response.statusCode}).',
             },
-            statusCode: response.statusCode);
+            statusCode: response.statusCode,
+            errorCode: errorCode,
+            resourceId: resourceId);
       }
       if (response.statusCode == 204) return null;
       final builder = BytesBuilder(copy: false);

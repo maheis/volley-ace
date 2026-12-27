@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -77,8 +79,44 @@ func TestTeamPublicationLifecycle(t *testing.T) {
 	if result := call(http.MethodDelete, path, credentials.WriteKey, "2", ""); result.Code != http.StatusNoContent {
 		t.Fatal("owner cannot delete")
 	}
-	if result := call(http.MethodGet, path, credentials.ReadPIN, "", ""); result.Code != http.StatusNotFound {
-		t.Fatal("deleted publication still accessible")
+	revoked := call(http.MethodGet, path, credentials.ReadPIN, "", "")
+	if revoked.Code != http.StatusGone || !strings.Contains(revoked.Body.String(), `"code":"team_publication_revoked"`) ||
+		!strings.Contains(revoked.Body.String(), credentials.ID) || strings.Contains(revoked.Body.String(), "Team") {
+		t.Fatalf("revocation response: %d %s", revoked.Code, revoked.Body.String())
+	}
+	if result := call(http.MethodGet, path, "wrong", "", ""); result.Code != http.StatusForbidden {
+		t.Fatal("revocation disclosed without team access")
+	}
+	if result := call(http.MethodDelete, path, credentials.WriteKey, "2", ""); result.Code != http.StatusGone {
+		t.Fatal("repeated delete did not report revocation")
+	}
+	retry := httptest.NewRequest(http.MethodPost, "/api/v1/teams", strings.NewReader(payload))
+	retry.Header.Set("Authorization", "Bearer ValidServerPin123")
+	retry.Header.Set("X-Team-ID", credentials.ID)
+	retry.Header.Set("X-Team-Key", credentials.WriteKey)
+	retry.Header.Set("X-Team-Read-PIN", credentials.ReadPIN)
+	retryResult := httptest.NewRecorder()
+	handler.ServeHTTP(retryResult, retry)
+	if retryResult.Code != http.StatusGone {
+		t.Fatal("revoked team was recreated by an upload retry")
+	}
+	tombstone, err := os.ReadFile(filepath.Join(directory, credentials.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]json.RawMessage
+	if err := json.Unmarshal(tombstone, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := saved["payload"]; ok {
+		t.Fatal("revoked team payload retained")
+	}
+	handler, err = NewHandlerWithSharing(hash, directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := call(http.MethodGet, path, credentials.ReadPIN, "", ""); result.Code != http.StatusGone {
+		t.Fatal("revocation lost after restart")
 	}
 }
 

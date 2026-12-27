@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
@@ -34,7 +38,104 @@ class _MemoryServerCredentialStore implements ServerCredentialStore {
   }
 }
 
+class _Headers implements HttpHeaders {
+  _Headers([this.contentType]);
+
+  @override
+  ContentType? contentType;
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Response extends Stream<List<int>> implements HttpClientResponse {
+  _Response(this.body, {ContentType? contentType})
+      : headers = _Headers(contentType);
+
+  final String body;
+  @override
+  final int statusCode = 410;
+  @override
+  final HttpHeaders headers;
+
+  @override
+  StreamSubscription<List<int>> listen(void Function(List<int>)? onData,
+          {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
+      Stream<List<int>>.value(utf8.encode(body)).listen(onData,
+          onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Request implements HttpClientRequest {
+  _Request(this.response);
+  final HttpClientResponse response;
+  @override
+  final HttpHeaders headers = _Headers();
+  @override
+  bool followRedirects = true;
+  @override
+  Future<HttpClientResponse> close() async => response;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _HttpClient implements HttpClient {
+  _HttpClient(this.response);
+  final HttpClientResponse response;
+  @override
+  Duration? connectionTimeout;
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async =>
+      _Request(response);
+  @override
+  void close({bool force = false}) {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test('revocation errors preserve validated server response fields', () async {
+    const id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    final credentials = _MemoryServerCredentialStore()..serverPin = 'pin';
+    Future<void> check(String body, ContentType contentType,
+        Matcher expected) async {
+      final client = ServerConnectionClient(
+        credentialStore: credentials,
+        createHttpClient: () =>
+            _HttpClient(_Response(body, contentType: contentType)),
+      );
+      await expectLater(
+        client.requestJson(
+          serverUrl: 'https://sync.example',
+          method: 'GET',
+          path: '/api/v1/teams/$id',
+          allowUntrustedCertificate: false,
+        ),
+        throwsA(expected),
+      );
+    }
+
+    await check('{"code":"team_publication_revoked","id":"$id"}',
+        ContentType.json,
+        isA<ServerRequestException>()
+            .having((error) => error.statusCode, 'status', 410)
+            .having((error) => error.errorCode, 'code', 'team_publication_revoked')
+            .having((error) => error.resourceId, 'id', id));
+    await check('not-json', ContentType.json,
+        isA<ServerRequestException>()
+            .having((error) => error.statusCode, 'status', 410)
+            .having((error) => error.errorCode, 'code', isNull));
+    await check('{"code":"team_publication_revoked","id":"$id"}',
+        ContentType.text,
+        isA<ServerRequestException>()
+            .having((error) => error.errorCode, 'code', isNull));
+  });
+
   testWidgets('Linux preview checkbox is saved with the other settings',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;

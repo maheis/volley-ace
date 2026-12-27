@@ -325,7 +325,7 @@ Volleyball Assistenz-App für Trainer, Spieler und Schiedsrichter.
   - [x] teamid zu kompliziert,vereinfachen oder teamnamen als alias?
   - [ ] auto sync!
   - [x] Halbautomatischer Abgleich: neue Lesestände bestätigen und eigene Veröffentlichungen gesammelt synchronisieren
-  - [ ] wird eine teamfreigabe aufgehoben sollen das team bei den anderen Clients entfernt werden!
+  - [x] wird eine teamfreigabe aufgehoben sollen das team bei den anderen Clients entfernt werden!
   - [ ] schreibend...
   - [x] Spieler-ID und Global-ID gemeinsam anzeigen, getrennt durch einen Bindestrich
   - [x] Team-ID und Lese-PIN bei einem fehlgeschlagenen Abonnement beibehalten
@@ -361,7 +361,7 @@ Der **Sync-Knopf** oben auf der Cloud-Seite veröffentlicht die aktuellen lokale
 
 Globale Einstellungen, Startseiten-, Arcade- und unabhängige Taktiktafeldaten werden nicht veröffentlicht. Gemeinsame Trainings mehrerer Teams und nicht eindeutig zugeordnete Spiele werden in dieser ersten Umsetzung vor dem Upload abgewiesen, statt fremde Daten mitzuteilen. Die Leseansicht zeigt die enthaltenen Daten und einfache Spielauswertungen, nicht alle interaktiven Analysewerkzeuge der lokalen Spielverwaltung. Mehrere schreibende Trainer, Spielerrückmeldungen, vollautomatische Synchronisierung und persönliche Spielerakten gehören zu späteren Stufen.
 
-**Veröffentlichung beenden** löscht den Serverstand, nicht die ursprünglichen lokalen Daten. **Abonnement entfernen** löscht nur den lokalen Cloud-Cache und die Zugänge. Bereits heruntergeladene oder exportierte Kopien auf anderen Geräten lassen sich nicht zurückrufen.
+**Veröffentlichung beenden** löscht den Serverstand, nicht die ursprünglichen lokalen Daten. Der Server hält einen Widerrufsvermerk ohne Teamdaten bereit. Bei der nächsten Prüfung oder Synchronisierung entfernen aktuelle Clients das betroffene Leseabo samt zugeordneten Cloud-Daten und melden dies; offline geschieht dies erst bei erneuter Verbindung. Eigene lokale Daten und von anderen Teams benötigte Personen bleiben erhalten. Bei älteren Abos bleiben Personen mit unklarer Herkunft sicherheitshalber bestehen. Eine bloße Nichtverfügbarkeit oder ein Verbindungsfehler löscht nichts. Dafür müssen Server und Clients die Widerrufsfunktion unterstützen; bereits vor dem Serverupdate gelöschte Freigaben können nicht nachträglich erkannt werden und müssen am Client manuell entfernt werden. **Abonnement entfernen** löscht den lokalen Cloud-Cache und die Zugänge. Exporte, Backups und Kopien außerhalb der App lassen sich nicht zurückrufen.
 
 ## Linux-Installation
 

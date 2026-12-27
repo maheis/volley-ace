@@ -27,9 +27,10 @@ type publication struct {
 	ID        string          `json:"id"`
 	Revision  int64           `json:"revision"`
 	UpdatedAt time.Time       `json:"updatedAt"`
-	Payload   json.RawMessage `json:"payload"`
+	Payload   json.RawMessage `json:"payload,omitempty"`
 	ReadHash  string          `json:"readHash,omitempty"`
 	WriteHash string          `json:"writeHash,omitempty"`
+	Revoked   bool            `json:"revoked,omitempty"`
 }
 
 type publicationStore struct {
@@ -215,6 +216,12 @@ func (store *publicationStore) register(mux *http.ServeMux) {
 				writeError(writer, http.StatusForbidden, "publication already exists")
 				return
 			}
+			if existing.Revoked {
+				writeJSON(writer, http.StatusGone, map[string]string{
+					"code": "team_publication_revoked", "id": existing.ID,
+				})
+				return
+			}
 			writeJSON(writer, http.StatusOK, publicPublication(existing))
 			return
 		} else if !errors.Is(loadErr, os.ErrNotExist) {
@@ -261,6 +268,12 @@ func (store *publicationStore) register(mux *http.ServeMux) {
 			return
 		}
 		store.limiter.recordSuccess(clientIP)
+		if value.Revoked {
+			writeJSON(writer, http.StatusGone, map[string]string{
+				"code": "team_publication_revoked", "id": value.ID,
+			})
+			return
+		}
 		if request.Method == http.MethodGet {
 			writeJSON(writer, http.StatusOK, publicPublication(value))
 			return
@@ -270,7 +283,10 @@ func (store *publicationStore) register(mux *http.ServeMux) {
 			return
 		}
 		if request.Method == http.MethodDelete {
-			if err := os.Remove(filepath.Join(store.directory, value.ID+".json")); err != nil {
+			value.Revoked = true
+			value.Payload = nil
+			value.UpdatedAt = time.Now().UTC()
+			if err := store.save(value); err != nil {
 				writeError(writer, http.StatusInternalServerError, "cannot delete publication")
 				return
 			}

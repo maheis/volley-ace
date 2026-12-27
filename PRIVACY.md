@@ -65,7 +65,7 @@ Zum optionalen Einlesen eines Team-QR-Codes kann die App unter Android nach ausd
 
 Die Daten bleiben auf deinem Gerät gespeichert, bis du sie in der App löschst, App-Daten entfernst oder die App deinstallierst. Exportdateien musst du gegebenenfalls separat löschen.
 
-Das Beenden einer Veröffentlichung entfernt den aktuellen Teamstand vom Server; Serverbackups unterliegen der Aufbewahrung des Betreibers. Das Entfernen eines Abonnements löscht den lokalen Cloud-Cache und dessen Zugänge. Bereits heruntergeladene Daten auf anderen Geräten oder separat gesicherte Zugangskopien werden dadurch nicht aus der Ferne gelöscht.
+Das Beenden einer Veröffentlichung entfernt den aktuellen Teamstand vom Server. Ein dauerhafter Widerrufsvermerk mit Team-ID, Revision, Zeitpunkt und Zugangshashes bleibt ohne Teamdaten erhalten; Serverbackups unterliegen der Aufbewahrung des Betreibers. Bei der nächsten erfolgreichen Prüfung entfernen aktuelle Clients das widerrufene Abo und zugehörige Cloud-Daten; eigene lokale Daten bleiben erhalten. Bei älteren Abos bleiben Personen unklarer Herkunft vorsorglich bestehen. Offline-Geräte werden erst bei erneuter Verbindung aktualisiert. Exporte, Backups, alte Clients und separat gesicherte Kopien können nicht aus der Ferne gelöscht werden.
 
 ## 9. Datensicherheit
 
